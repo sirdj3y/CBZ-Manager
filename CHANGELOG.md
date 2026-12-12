@@ -2,6 +2,25 @@
 
 ---
 
+## v1.30.0 — 2026-12-13 — Pages auteur et éditeur
+
+### Nouveautés
+
+- **Pages auteur** : chaque auteur a sa page, ouverte depuis la page Auteurs, la recherche et les fiches série et album. On y trouve sa photo, ses dates (naissance, mort ou âge), sa nationalité, sa biographie, un lien vers sa fiche Wikipédia ou Bedetheque, puis ses séries, ses albums et ses collaborateurs fréquents.
+- **Pages éditeur** : même principe pour les éditeurs, avec leur logo, leur site web, leur date de fondation, leur pays, leur description, leurs séries, leurs albums et les auteurs les plus publiés chez eux.
+- **Fiches récupérées automatiquement** depuis Wikipédia, au démarrage, après un scan et à l'arrivée d'un nouvel auteur ou éditeur. Le bilan apparaît dans le journal d'activité. « Actualiser » relit la fiche à la demande.
+- **Éditer la fiche** : biographie ou description, lien de la photo ou du logo (téléchargé par l'application), dates, liens Wikipédia (avec import) et Bedetheque, site web. Une fiche éditée n'est plus remplacée automatiquement.
+- **Auteurs et éditeurs en grille** : photos et logos en cartes, avec bascule grille/liste mémorisée par onglet.
+- **Photos et logos dans la recherche**, qui propose aussi désormais les éditeurs.
+- **Flèches précédent/suivant** pour passer d'un auteur ou d'un éditeur à l'autre.
+
+### Corrections
+
+- **Comptes d'albums des auteurs** : un auteur signant scénario et dessin d'un album était compté deux fois.
+- **Page Auteurs bloquée en chargement** dans une bibliothèque sans auteur, ce qui rendait l'onglet Éditeurs inaccessible.
+
+---
+
 ## v1.29.0 — 2026-12-12 — Favoris et nouveau menu
 
 ### Nouveautés

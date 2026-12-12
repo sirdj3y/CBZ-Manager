@@ -34,6 +34,15 @@ def test_fiche_auteur(page):
         assert " lu" not in head.inner_text() and "Albums parus" not in head.inner_text()
         page.locator(".author-main").screenshot(path="e2e/artifacts/fiche-auteur.png")
 
+        # Flèches précédent/suivant (issue #39), ordre alphabétique : Dessin Ami < Testeur Auteur.
+        nav = page.locator("[data-testid=author-nav]")
+        assert nav.locator(".breadcrumb-chevron").nth(1).is_disabled()
+        nav.locator(".breadcrumb-chevron").first.click()
+        page.wait_for_url("**/authors/Dessin%20Ami")
+        nav.locator(".breadcrumb-chevron").nth(1).click()
+        page.wait_for_url("**/authors/Testeur%20Auteur")
+        assert AUTEUR.upper() in page.locator("[data-testid=author-head]").inner_text().upper()
+
         # Collaborateur → sa propre fiche.
         page.locator("[data-testid=author-collab]", has_text=AMI).click()
         page.wait_for_url("**/authors/Dessin%20Ami")

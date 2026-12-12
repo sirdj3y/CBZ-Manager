@@ -52,6 +52,12 @@ def test_page_editeur(page):
         assert page.locator("[data-testid=publisher-series]").count() == 1
         assert page.locator("[data-testid=profile-album]").count() == 1
         page.locator(".pub-main").screenshot(path="e2e/artifacts/page-editeur.png")
+        # Fil d'Ariane : retour sur l'onglet Éditeurs (issue #39).
+        nav = page.locator("[data-testid=publisher-nav]")
+        assert nav.locator(".breadcrumb-chevron").first.is_disabled() and nav.locator(".breadcrumb-chevron").nth(1).is_disabled()
+        nav.get_by_role("button", name="Éditeurs").click()
+        page.wait_for_url("**/authors?tab=publishers")
+        page.locator(".authors-tab.active", has_text="Éditeurs").wait_for()
 
         # Logo sur la page Auteurs (onglet Éditeurs) et dans la recherche.
         goto(page, "/authors")

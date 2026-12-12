@@ -3,7 +3,7 @@
 // de la bibliothèque (séries, lectures, années, auteurs publiés), plus logo, site web et
 // description récupérés en ligne (Wikipédia/Wikidata) ou saisis à la main (« Éditer »).
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '../components/layout/AppLayout.vue'
 import SkeletonCards from '../components/ui/SkeletonCards.vue'
 import SvgIcon from '../components/SvgIcon.vue'
@@ -16,8 +16,8 @@ import { useAuthStore } from '../stores/auth'
 import { useNotificationStore } from '../stores/notifications'
 import { usePublisherLogosStore } from '../stores/publisherLogos'
 import { publishersApi } from '../api/publishers'
-import { buildPublisherProfile } from '../utils/publisherProfile'
-import { authorPath } from '../utils/authorProfile'
+import { buildPublisherProfile, publisherPath } from '../utils/publisherProfile'
+import { authorPath, authorNameKey } from '../utils/authorProfile'
 import { formatPartialDate } from '../utils/authorDates'
 import { truncateForReadMore } from '../utils/text'
 
@@ -33,6 +33,14 @@ onMounted(() => {
 })
 
 const requestedName = computed(() => String(route.params.name || ''))
+
+// Précédent / suivant (issue #39) : ordre alphabétique de la page Auteurs.
+const router = useRouter()
+onMounted(() => { if (!library.authorsLoaded) library.fetchAuthors() })
+const navList = computed(() => [...(library.authors.publishers || [])].sort((a, b) => a.name.localeCompare(b.name)))
+const navIndex = computed(() => navList.value.findIndex(a => authorNameKey(a.name) === authorNameKey(requestedName.value)))
+const prevItem = computed(() => (navIndex.value > 0 ? navList.value[navIndex.value - 1] : null))
+const nextItem = computed(() => (navIndex.value >= 0 && navIndex.value < navList.value.length - 1 ? navList.value[navIndex.value + 1] : null))
 const profile = computed(() => buildPublisherProfile(requestedName.value, tomesStore.tomes, library.series))
 const canEdit = computed(() => authStore.hasPermission('library.metadata_edit'))
 
@@ -140,6 +148,19 @@ function plural(n, word) {
 <template>
   <AppLayout>
     <main class="pub-main">
+      <nav class="breadcrumb" data-testid="publisher-nav">
+        <button class="breadcrumb-link" @click="router.push('/authors?tab=publishers')">Éditeurs</button>
+        <span class="breadcrumb-sep">/</span>
+        <span class="breadcrumb-current">{{ profile.name }}</span>
+        <div class="breadcrumb-nav">
+          <Hint :label="prevItem?.name">
+            <button class="breadcrumb-chevron" :disabled="!prevItem" @click="router.push(publisherPath(prevItem.name))">‹</button>
+          </Hint>
+          <Hint :label="nextItem?.name">
+            <button class="breadcrumb-chevron" :disabled="!nextItem" @click="router.push(publisherPath(nextItem.name))">›</button>
+          </Hint>
+        </div>
+      </nav>
       <template v-if="!tomesStore.loaded">
         <div class="pub-head">
           <div class="sk pub-logo" />
@@ -300,6 +321,22 @@ function plural(n, word) {
 </template>
 
 <style scoped>
+
+/* Fil d'Ariane et flèches précédent/suivant : même rendu que SeriesDetailView.vue. */
+.breadcrumb { display: flex; align-items: center; gap: 6px; font-size: 0.875rem; color: var(--muted); margin-bottom: 16px; }
+.breadcrumb-link { background: none; border: none; padding: 0; cursor: pointer; color: var(--vermilion); font-size: 0.875rem; font-family: var(--font); }
+.breadcrumb-link:hover { text-decoration: underline; }
+.breadcrumb-sep { color: var(--placeholder); }
+.breadcrumb-current { color: var(--text); font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.breadcrumb-nav { margin-left: auto; display: flex; gap: 4px; flex-shrink: 0; }
+.breadcrumb-chevron {
+  background: none; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  width: 28px; height: 28px; cursor: pointer; font-size: 1.1rem; line-height: 1;
+  color: var(--text); display: flex; align-items: center; justify-content: center;
+  transition: background 0.12s;
+}
+.breadcrumb-chevron:hover:not(:disabled) { background: var(--light); }
+.breadcrumb-chevron:disabled { opacity: 0.3; cursor: default; }
 .pub-main { flex: 1; padding: 24px 20px 40px; max-width: 1100px; }
 
 .pub-head { display: flex; align-items: center; gap: 20px; margin-bottom: 28px; }

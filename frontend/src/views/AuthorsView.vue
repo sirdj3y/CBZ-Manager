@@ -1,6 +1,6 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '../components/layout/AppLayout.vue'
 import SvgIcon from '../components/SvgIcon.vue'
 import { useLibraryStore } from '../stores/library'
@@ -21,7 +21,8 @@ const logos = usePublisherLogosStore()
 onMounted(() => { photos.ensure(); logos.ensure() })
 const notif = useNotificationStore()
 
-const activeTab = ref('authors')
+// ?tab=publishers : retour depuis une page éditeur (issue #39).
+const activeTab = ref(useRoute().query.tab === 'publishers' ? 'publishers' : 'authors')
 
 // Grille (défaut) ou liste, mémorisé par onglet (issue #37).
 const VIEW_KEY = 'cbz-manager:authorsView'
