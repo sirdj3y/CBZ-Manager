@@ -32,6 +32,9 @@ const canSeriesMenu = computed(() => ['library.metadata_edit', 'library.rename',
   .some(p => authStore.hasPermission(p)))
 const inProgress = ref([])
 const recentAlbums = ref([])
+// Albums récents reçus (même vides) : jusque-là, la place du bandeau reste réservée par
+// son squelette, sinon la page s'affiche sans lui puis tout descend à son arrivée.
+const recentLoaded = ref(false)
 
 // Hover states pour les overlays
 const hoveredTome = ref(null)
@@ -111,7 +114,9 @@ async function confirmDelete() {
 
 onMounted(() => {
   tomesApi.getInProgress().then(({ data }) => { inProgress.value = data })
-  tomesApi.getRecent().then(({ data }) => { recentAlbums.value = data; startHeroAutoplay() })
+  tomesApi.getRecent()
+    .then(({ data }) => { recentAlbums.value = data; startHeroAutoplay() })
+    .finally(() => { recentLoaded.value = true })
   if (library.series.length === 0) {
     library.fetchSeries()
   } else {
@@ -353,7 +358,7 @@ const totalAlbums = computed(() => library.series.reduce((s, x) => s + (x.tome_c
            idée reprise d'une maquette de comparaison, plus compact/épuré. -->
       <!-- Squelettes (issue #18) : bandeau et barre de stats à leur taille finale tant que
            la bibliothèque n'est pas chargée, au lieu de zéros puis d'un saut de mise en page. -->
-      <div v-if="!featuredTome && !library.loaded" class="sk home-sk-hero"></div>
+      <div v-if="!featuredTome && !recentLoaded" class="sk home-sk-hero" data-testid="hero-skeleton"></div>
       <div v-if="!library.loaded" class="sk sk-bar home-sk-stats"></div>
       <div v-else class="home-stats-bar">
         <div class="home-stat-seg" @click="router.push('/books')">
@@ -793,7 +798,6 @@ const totalAlbums = computed(() => library.series.reduce((s, x) => s + (x.tome_c
 .home-sk-stats { height: 86px; margin: 0; }
 .home-sk-row { overflow: hidden; }
 .home-sk-row :deep(.sk-card) { flex: 0 0 160px; }
-@media (max-width: 620px) { .home-sk-hero { min-height: 220px; } }
 
 .home-stats-bar {
   display: grid; grid-template-columns: repeat(4, 1fr);
