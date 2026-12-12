@@ -77,6 +77,9 @@ def test_infobulle(page):
 
 def test_palette_de_recherche(page):
     goto(page, "/")
+    # Séries chargées (la barre de stats remplace son squelette) : sinon le premier résultat
+    # pour « hori » peut être un album, et Entrée ouvre /tomes/… au lieu de la série.
+    page.locator(".home-stats-bar").wait_for()
     page.keyboard.press("Control+k")
     dialog(page).wait_for()
     page.keyboard.type("hori")
