@@ -23,6 +23,14 @@ const imgSrc = ref(null)
 const menuOpen = ref(false)
 const cardHovered = ref(false)
 
+// Éventail au survol (issue #20) : 2 couvertures d'autres albums se déploient derrière la
+// principale. Chargées au premier survol seulement (rien de plus à télécharger pour une
+// grille parcourue sans la survoler, ni sur écran tactile).
+const fanCovers = computed(() => props.series.preview_covers || [])
+const fanLoaded = ref(false)
+watch(cardHovered, (h) => { if (h) fanLoaded.value = true })
+const fanOpen = computed(() => (cardHovered.value || menuOpen.value) && !props.selectMode)
+
 onMounted(() => {
   const observer = new IntersectionObserver(
     ([entry]) => {
@@ -51,7 +59,20 @@ watch(() => props.series.cover_url, (newUrl) => {
     @mouseleave="cardHovered = false"
   >
     <!-- Cover : overflow visible pour que le menu dépasse, image clippée par un inner wrapper -->
-    <div ref="imgRef" class="series-cover" @click="router.push(`/series/${series.id}`)">
+    <div ref="imgRef" class="series-cover" :class="{ 'series-fan-open': fanOpen }" @click="router.push(`/series/${series.id}`)">
+      <!-- Éventail (issue #20) : derrière la couverture principale, déployé au survol. -->
+      <template v-if="fanLoaded && imgSrc">
+        <img
+          v-for="(url, i) in fanCovers"
+          :key="url"
+          :src="url"
+          alt=""
+          aria-hidden="true"
+          class="series-fan"
+          :class="fanCovers.length === 1 ? 'series-fan-right' : (i === 0 ? 'series-fan-left' : 'series-fan-right')"
+          @error="$event.target.style.display = 'none'"
+        />
+      </template>
       <!-- Image clippée dans son propre wrapper -->
       <div class="series-cover-clip">
         <img
@@ -153,6 +174,25 @@ watch(() => props.series.cover_url, (newUrl) => {
   transition: transform 0.3s ease;
 }
 .series-card:hover .series-cover-img { transform: scale(1.04); }
+
+/* Éventail (issue #20) : couvertures posées sous la principale (opaque, fond --light), qui
+   pivotent depuis le bas comme une pile de livres qu'on écarte. */
+.series-cover-clip { z-index: 1; }
+.series-fan {
+  position: absolute; inset: 0; z-index: 0;
+  width: 100%; height: 100%; object-fit: cover;
+  border-radius: var(--radius);
+  background: var(--light);
+  box-shadow: var(--shadow-sm);
+  transform-origin: 50% 100%;
+  opacity: 0;
+  transition: transform 0.35s cubic-bezier(.2, .9, .3, 1.25), opacity 0.2s ease;
+  pointer-events: none;
+}
+.series-fan-open .series-fan { opacity: 1; box-shadow: var(--shadow-lg); }
+.series-fan-open .series-fan-left  { transform: translate(-10%, 1%) rotate(-6deg) scale(0.95); }
+.series-fan-open .series-fan-right { transform: translate(10%, 1%) rotate(6deg) scale(0.95); }
+@media (prefers-reduced-motion: reduce) { .series-fan { display: none; } }
 
 .series-cover-placeholder {
   width: 100%; height: 100%;
