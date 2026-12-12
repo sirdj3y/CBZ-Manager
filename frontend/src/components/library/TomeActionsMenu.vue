@@ -4,6 +4,7 @@
 // par Reka UI.
 import { tomesApi } from '../../api/tomes'
 import { useAuthStore } from '../../stores/auth'
+import { useFavoritesStore } from '../../stores/favorites'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/shadcn/dropdown-menu'
@@ -12,6 +13,7 @@ defineProps({ tome: { type: Object, required: true } })
 const open = defineModel('open', { type: Boolean, default: false })
 defineEmits(['edit', 'search-metadata', 'move', 'delete'])
 const authStore = useAuthStore()
+const favorites = useFavoritesStore()
 </script>
 
 <template>
@@ -20,6 +22,10 @@ const authStore = useAuthStore()
       <slot />
     </DropdownMenuTrigger>
     <DropdownMenuContent align="start" class="min-w-[190px]">
+      <DropdownMenuItem @select="favorites.toggleTome(tome.id)">
+        {{ favorites.isTome(tome.id) ? 'Retirer des favoris' : 'Ajouter aux favoris' }}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
       <template v-if="authStore.hasPermission('library.metadata_edit')">
         <DropdownMenuItem @select="$emit('edit', tome)">Éditer les métadonnées</DropdownMenuItem>
         <DropdownMenuItem @select="$emit('search-metadata', tome)">Rechercher les métadonnées</DropdownMenuItem>

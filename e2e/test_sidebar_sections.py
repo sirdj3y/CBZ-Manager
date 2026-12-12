@@ -6,7 +6,9 @@ def test_sections_du_menu(page):
     page.set_viewport_size({"width": 1280, "height": 900})
     goto(page, "/")
     titles = page.locator(".sidebar .nav-section-title")
-    assert [t.strip().upper() for t in titles.all_inner_texts()] == ["BIBLIOTHÈQUE", "OUTILS"]
+    # « Favoris » n'apparaît qu'avec au moins un favori (voir test_favorites.py).
+    names = [t.strip().upper() for t in titles.all_inner_texts()]
+    assert [n for n in names if n != "FAVORIS"] == ["BIBLIOTHÈQUE", "OUTILS"]
     page.locator(".sidebar").screenshot(path="e2e/artifacts/sidebar-sections.png")
 
     # Ordre : Bibliothèque avant Accueil, Outils juste avant Albums manquants.

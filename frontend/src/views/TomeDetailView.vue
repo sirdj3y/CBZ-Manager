@@ -21,6 +21,7 @@ import { truncateForReadMore } from '../utils/text'
 import { sortTomesByNumber } from '../utils/tomeSort'
 import { heroVariantFor, HERO_GRADIENTS_WASH } from '../utils/heroGradient'
 import Hint from '../components/ui/Hint.vue'
+import FavoriteButton from '../components/ui/FavoriteButton.vue'
 import AppDialog from '../components/ui/AppDialog.vue'
 
 const route = useRoute()
@@ -410,6 +411,7 @@ async function toggleRead() {
                 <SvgIcon name="read" class="btn-icon-svg" />
                 {{ inProgress ? `Reprendre la lecture (${readProgressPct}%)` : 'Lire' }}
               </button>
+              <FavoriteButton kind="tome" :id="tome.id" variant="hero" />
               <Hint :label="tome.user_is_read ? 'Marquer comme non lu' : 'Marquer comme lu'">
                 <button
                   class="hero-btn hero-btn-outline hero-btn-icon"

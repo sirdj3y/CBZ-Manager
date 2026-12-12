@@ -127,7 +127,7 @@ const sortOpen = ref(false)
 const hasActiveFilters = computed(() =>
   !!(library.filters.writer || library.filters.penciller || library.filters.publisher ||
      library.filters.tag || library.filters.genre || library.filters.classification ||
-     library.filters.noMeta || library.filters.oneshot ||
+     library.filters.noMeta || library.filters.oneshot || library.filters.favorites ||
      library.filters.format || library.showHidden)
 )
 </script>
@@ -297,6 +297,10 @@ const hasActiveFilters = computed(() =>
               </div>
             </div>
             <div class="filter-group filter-group-toggle">
+              <label class="toggle-label" style="margin-bottom: 8px">
+                <input type="checkbox" v-model="library.filters.favorites" class="toggle-checkbox" />
+                <span>Favoris uniquement</span>
+              </label>
               <label class="toggle-label">
                 <input type="checkbox" v-model="library.filters.noMeta" class="toggle-checkbox" />
                 <span>Sans métadonnées uniquement</span>

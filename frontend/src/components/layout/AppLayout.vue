@@ -8,6 +8,7 @@ import { useSecurityAlertsStore } from '../../stores/securityAlerts'
 import { useNewContentStore } from '../../stores/newContent'
 import { useAuthStore } from '../../stores/auth'
 import { useSmartListsStore } from '../../stores/smartLists'
+import { useFavoritesStore } from '../../stores/favorites'
 import { useNotificationStore } from '../../stores/notifications'
 import { smartListsApi } from '../../api/smartLists'
 import client from '../../api/client'
@@ -32,6 +33,7 @@ const securityAlertsStore = useSecurityAlertsStore()
 const newContentStore = useNewContentStore()
 const authStore = useAuthStore()
 const smartListsStore = useSmartListsStore()
+const favorites = useFavoritesStore()
 const notif = useNotificationStore()
 
 async function doLogout() {
@@ -144,9 +146,39 @@ onMounted(() => {
   if (!library.series.length) library.fetchSeries()
   if (!library.authors.authors.length) library.fetchAuthors()
   if (authStore.hasPermission('library.read') && !smartListsStore.loaded) smartListsStore.refresh()
+  if (authStore.hasPermission('library.read') && !favorites.loaded) favorites.refresh()
 })
 
 const seriesCount = computed(() => library.series.length)
+
+// Section « Favoris » : séries favorites (dans l'ordre choisi, réordonnables par
+// glisser-déposer) avec leur miniature, puis une entrée « Albums favoris » qui ouvre la page
+// Albums filtrée. Au-delà de FAV_SIDEBAR_MAX séries, lien « Tout voir » vers la page Séries
+// filtrée, pour ne pas allonger le menu sans fin.
+const FAV_SIDEBAR_MAX = 8
+const seriesById = computed(() => new Map(library.series.map(s => [s.id, s])))
+const favSeries = computed(() => favorites.seriesIds.map(id => seriesById.value.get(id)).filter(Boolean))
+const favSeriesShown = computed(() => favSeries.value.slice(0, FAV_SIDEBAR_MAX))
+const hasFavorites = computed(() => favSeries.value.length > 0 || favorites.tomeIds.length > 0)
+const onFavoriteBooks = computed(() => route.path === '/books' && route.query.favorites === '1')
+
+const draggedFavId = ref(null)
+function onFavDragStart(s) { draggedFavId.value = s.id }
+function onFavDragOver(s) {
+  if (draggedFavId.value === null || draggedFavId.value === s.id) return
+  const ids = [...favorites.seriesIds]
+  const from = ids.indexOf(draggedFavId.value)
+  const to = ids.indexOf(s.id)
+  if (from === -1 || to === -1) return
+  ids.splice(to, 0, ids.splice(from, 1)[0])
+  favorites.seriesIds = ids
+}
+function onFavDrop() {
+  if (draggedFavId.value === null) return
+  draggedFavId.value = null
+  favorites.reorderSeries([...favorites.seriesIds])
+}
+function onFavDragEnd() { draggedFavId.value = null }
 const albumsCount = computed(() => library.series.reduce((sum, s) => sum + (s.tome_count || 0), 0))
 const authorsCount = computed(() => library.authors.authors.length)
 
@@ -345,7 +377,7 @@ function fmtRelative(iso) {
           <span v-if="showLabels" class="nav-label">Séries</span>
           <span v-if="showLabels && seriesCount" class="nav-count">{{ seriesCount }}</span>
         </router-link>
-        <router-link v-if="authStore.hasPermission('library.read')" to="/books" :class="['nav-item', { 'nav-item-active': route.path === '/books' }]">
+        <router-link v-if="authStore.hasPermission('library.read')" to="/books" :class="['nav-item', { 'nav-item-active': route.path === '/books' && !onFavoriteBooks }]">
           <SvgIcon name="comic" class="nav-icon" />
           <span v-if="showLabels" class="nav-label">Albums</span>
           <span v-if="showLabels && albumsCount" class="nav-count">{{ albumsCount }}</span>
@@ -465,6 +497,37 @@ function fmtRelative(iso) {
               </div>
             </div>
           </template>
+        </template>
+        <template v-if="authStore.hasPermission('library.read') && hasFavorites">
+          <p v-if="showLabels" class="nav-section-title">Favoris</p>
+          <div v-else class="nav-divider" />
+          <Hint v-for="fs in favSeriesShown" :key="fs.id" :label="showLabels ? '' : fs.name" side="right">
+            <router-link
+              :to="`/series/${fs.id}`"
+              :title="showLabels ? fs.name : undefined"
+              :class="['nav-item', 'fav-nav-item', { 'nav-item-active': route.path === `/series/${fs.id}`, 'fav-nav-dragging': draggedFavId === fs.id }]"
+              data-testid="fav-series-link"
+              draggable="true"
+              @dragstart="onFavDragStart(fs)"
+              @dragover.prevent="onFavDragOver(fs)"
+              @drop="onFavDrop"
+              @dragend="onFavDragEnd"
+            >
+              <img v-if="fs.cover_url" :src="fs.cover_url" class="fav-nav-thumb" alt="" loading="lazy" draggable="false" />
+              <span v-else class="fav-nav-thumb" />
+              <span v-if="showLabels" class="nav-label">{{ fs.name }}</span>
+            </router-link>
+          </Hint>
+          <router-link v-if="showLabels && favSeries.length > favSeriesShown.length" to="/series?favorites=1" class="nav-item nav-sub-item fav-nav-more">
+            Tout voir ({{ favSeries.length }})
+          </router-link>
+          <Hint v-if="favorites.tomeIds.length" :label="showLabels ? '' : 'Albums favoris'" side="right">
+            <router-link to="/books?favorites=1" :class="['nav-item', { 'nav-item-active': onFavoriteBooks }]" data-testid="fav-books-link">
+              <SvgIcon name="heart" class="nav-icon" />
+              <span v-if="showLabels" class="nav-label">Albums favoris</span>
+              <span v-if="showLabels" class="nav-count">{{ favorites.tomeIds.length }}</span>
+            </router-link>
+          </Hint>
         </template>
         <template v-if="hasToolsSection">
           <p v-if="showLabels" class="nav-section-title">Outils</p>
@@ -789,6 +852,19 @@ function fmtRelative(iso) {
 .nav-chevron { width: 14px; height: 14px; font-size: 14px; flex-shrink: 0; color: var(--muted); margin-left: auto; }
 
 .nav-divider { height: 1px; background: var(--border); margin: 6px 14px; }
+
+/* Section Favoris : miniature de couverture à la place de l'icône (même largeur de colonne
+   que .nav-icon, pour que les libellés restent alignés avec le reste du menu). */
+.fav-nav-item { padding-top: 6px; padding-bottom: 6px; }
+.fav-nav-thumb {
+  width: 21px; height: 29px; flex-shrink: 0;
+  object-fit: cover; display: block;
+  border-radius: 2px;
+  background: var(--light);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.fav-nav-dragging { opacity: 0.4; }
+.fav-nav-more { padding-top: 6px; padding-bottom: 6px; padding-left: 45px; font-size: 0.78rem; }
 
 /* Titres de section du menu : discrets, alignés sur les icônes des entrées (même marge
    gauche que .nav-item). */

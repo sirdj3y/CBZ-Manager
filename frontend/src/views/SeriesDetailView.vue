@@ -26,6 +26,7 @@ import { sortTomesByNumber } from '../utils/tomeSort'
 import { truncateForReadMore } from '../utils/text'
 import { heroVariantFor, HERO_GRADIENTS_WIDE } from '../utils/heroGradient'
 import Hint from '../components/ui/Hint.vue'
+import FavoriteButton from '../components/ui/FavoriteButton.vue'
 import SkeletonCards from '../components/ui/SkeletonCards.vue'
 import AppDialog from '../components/ui/AppDialog.vue'
 
@@ -496,6 +497,7 @@ async function deleteSingleTome() {
             <button v-if="authStore.hasPermission('library.metadata_edit')" class="hero-btn hero-btn-primary" @click="showSeriesMeta = true">
               <SvgIcon name="edit" class="btn-icon-svg" /> Éditer
             </button>
+            <FavoriteButton kind="series" :id="series.id" variant="hero" />
             <Hint v-if="authStore.hasPermission('library.metadata_edit')" label="Métadonnées">
               <button class="hero-btn hero-btn-outline hero-btn-icon" @click="showEnrich = true">
                 <SvgIcon name="search" style="font-size:15px" />
@@ -586,7 +588,7 @@ async function deleteSingleTome() {
         <template v-for="entry in displayItems" :key="entry.kind + '-' + entry.id">
         <div
           v-if="entry.kind === 'tome'"
-          class="tome-card"
+          class="tome-card fav-host"
           :class="{ 'tome-card-selected': selectedIds.has(entry.id), 'menu-open': openMenuId === entry.id }"
           :title="entry.title || entry.filename"
         >
@@ -614,6 +616,8 @@ async function deleteSingleTome() {
                 @click.stop="toggleSelect(entry.id)"
               ></button>
             </Hint>
+
+            <FavoriteButton kind="tome" :id="entry.id" beside-select />
 
             <!-- Number badge -->
             <span v-if="entry.is_oneshot" class="tome-badge tome-badge-oneshot">One-shot</span>

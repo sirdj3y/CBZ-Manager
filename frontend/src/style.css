@@ -339,3 +339,34 @@ select.form-control {
 .sk-title { height: 1rem; width: 180px; margin: 6px 0 14px; }
 .sk-tome-hero { height: 350px; border-radius: var(--radius-lg); }
 .list-sentinel { height: 1px; }
+
+/* ── Cœur « favori » (components/ui/FavoriteButton.vue) ── */
+.fav-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; padding: 0;
+  transition: opacity 0.15s, transform 0.12s, background 0.15s, color 0.15s;
+}
+.fav-btn-on .fav-btn-icon svg { fill: currentColor; }
+.fav-btn-card {
+  position: absolute; top: 6px; left: 6px; z-index: 12;
+  width: 26px; height: 26px; border-radius: 50%;
+  background: rgba(0,0,0,0.45); color: #fff; border: none;
+  font-size: 14px;
+  opacity: 0;
+}
+.fav-btn-card:hover { transform: scale(1.12); }
+.fav-btn-card.fav-btn-beside-select { left: 28px; top: 2px; }
+.fav-btn-card.fav-btn-on { opacity: 1; color: var(--vermilion); background: rgba(255,255,255,0.92); }
+.fav-host:hover .fav-btn-card,
+.fav-host:focus-within .fav-btn-card,
+.fav-btn-card:focus-visible { opacity: 1; }
+.fav-btn-hero {
+  padding: 6px 8px; font-size: 15px; line-height: 1;
+  border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+}
+.fav-btn-hero:hover { background: var(--light); }
+.fav-btn-hero.fav-btn-on { color: var(--vermilion); }
+@keyframes fav-pop { 0% { transform: scale(1); } 40% { transform: scale(1.3); } 100% { transform: scale(1); } }
+.fav-btn-pop .fav-btn-icon { animation: fav-pop 0.3s ease-out; }
+@media (prefers-reduced-motion: reduce) { .fav-btn-pop .fav-btn-icon { animation: none; } }

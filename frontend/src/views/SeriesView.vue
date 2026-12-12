@@ -30,7 +30,7 @@ const route = useRoute()
 // filtraient donc rien (même mécanisme que BooksView.vue).
 function syncFromQuery() {
   const q = route.query
-  if (q.writer || q.penciller || q.publisher || q.tag || q.genre || q.classification) {
+  if (q.writer || q.penciller || q.publisher || q.tag || q.genre || q.classification || q.favorites) {
     library.filters = {
       writer: q.writer || '',
       penciller: q.penciller || '',
@@ -38,6 +38,8 @@ function syncFromQuery() {
       tag: q.tag || '',
       genre: q.genre || '',
       classification: q.classification || '',
+      // Lien « Albums favoris » / « Tout voir » de la section Favoris du menu de gauche.
+      favorites: q.favorites === '1',
     }
   }
 }

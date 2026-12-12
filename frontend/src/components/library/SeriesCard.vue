@@ -5,6 +5,7 @@ import SvgIcon from '../SvgIcon.vue'
 import { useAuthStore } from '../../stores/auth'
 import SeriesActionsMenu from './SeriesActionsMenu.vue'
 import Hint from '../ui/Hint.vue'
+import FavoriteButton from '../ui/FavoriteButton.vue'
 
 const props = defineProps({
   series: { type: Object, required: true },
@@ -44,7 +45,7 @@ watch(() => props.series.cover_url, (newUrl) => {
 
 <template>
   <div
-    class="series-card"
+    class="series-card fav-host"
     :class="{ 'series-card-hidden': series.hidden, 'menu-open': menuOpen, 'series-card-selected': selected }"
     :title="series.name"
     @mouseenter="cardHovered = true"
@@ -77,6 +78,8 @@ watch(() => props.series.cover_url, (newUrl) => {
           @click.stop="$emit('toggle-select', series)"
         ></button>
       </Hint>
+
+      <FavoriteButton v-if="!selectMode" kind="series" :id="series.id" />
 
       <span v-if="!selectMode" class="series-badge">{{ series.tome_count }}</span>
 

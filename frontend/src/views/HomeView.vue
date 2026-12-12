@@ -22,6 +22,8 @@ import heroAccolade from '../assets/hero-accolade.png'
 import heroCoverFrame from '../assets/hero-book-frame.png'
 import heroCoverSheen from '../assets/hero-book-sheen.png'
 import Hint from '../components/ui/Hint.vue'
+import FavoriteButton from '../components/ui/FavoriteButton.vue'
+import { useFavoritesStore } from '../stores/favorites'
 import AppDialog from '../components/ui/AppDialog.vue'
 
 const router = useRouter()
@@ -271,6 +273,11 @@ function onHeroBgError() { heroBannerError.value = true }
 // SeriesMetadataModal.vue), en rangée défilable manuellement — même gabarit que les autres
 // sections de l'accueil (.scroll-row), plutôt qu'un bandeau à part qui ne ressemblait à rien
 // d'autre sur la page. Triées par nom pour un ordre stable d'un chargement à l'autre.
+const favoritesStore = useFavoritesStore()
+const favoriteSeries = computed(() => {
+  const byId = new Map(library.series.map(s => [s.id, s]))
+  return favoritesStore.seriesIds.map(id => byId.get(id)).filter(Boolean)
+})
 const seriesWithLogo = computed(() => [...library.series]
   .filter(s => s.hero_logo_version > 0)
   .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })))
@@ -467,6 +474,35 @@ const totalAlbums = computed(() => library.series.reduce((s, x) => s + (x.tome_c
               <div class="continue-info">
                 <p class="continue-title">{{ t.title || t.filename }}</p>
                 <p class="continue-pct">{{ t.progress_pct }}%</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Vos favoris — séries favorites du compte, dans l'ordre du menu de gauche. -->
+        <section v-if="!library.search.trim() && favoriteSeries.length" class="section" data-testid="home-favorites">
+          <div class="section-header">
+            <div class="section-title-group">
+              <h2 class="section-title">Vos favoris</h2>
+            </div>
+            <span class="section-link" @click="router.push('/series?favorites=1')">Tout voir</span>
+          </div>
+          <div class="scroll-row">
+            <div
+              v-for="s in favoriteSeries"
+              :key="s.id"
+              class="scroll-card scroll-card-series fav-host"
+              @click="router.push(`/series/${s.id}`)"
+            >
+              <div class="scroll-cover">
+                <img v-if="s.cover_url" :src="s.cover_url" :alt="s.name" class="scroll-cover-img" />
+                <div v-else class="scroll-cover-placeholder">📚</div>
+                <FavoriteButton kind="series" :id="s.id" />
+                <span class="series-badge-card">{{ s.tome_count }}</span>
+              </div>
+              <div class="scroll-series-info">
+                <p class="scroll-series-name">{{ s.name }}</p>
+                <p class="scroll-series-count">{{ s.tome_count }} album{{ s.tome_count !== 1 ? 's' : '' }}</p>
               </div>
             </div>
           </div>

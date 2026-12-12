@@ -15,6 +15,8 @@ import { useLibraryStore } from '../stores/library'
 import { useAuthStore } from '../stores/auth'
 import { sortTitle } from '../utils/text'
 import Hint from '../components/ui/Hint.vue'
+import FavoriteButton from '../components/ui/FavoriteButton.vue'
+import { useFavoritesStore } from '../stores/favorites'
 import SkeletonCards from '../components/ui/SkeletonCards.vue'
 import { useProgressiveList } from '../utils/progressiveList'
 import AppDialog from '../components/ui/AppDialog.vue'
@@ -23,6 +25,7 @@ const router = useRouter()
 const route = useRoute()
 const tomesStore = useTomesStore()
 const library = useLibraryStore()
+const favorites = useFavoritesStore()
 const notif = useNotificationStore()
 const authStore = useAuthStore()
 const canTomeMenu = computed(() => ['library.metadata_edit', 'library.move', 'library.download', 'library.delete']
@@ -125,7 +128,7 @@ async function deleteSingleTome() {
 
 function syncFromQuery() {
   const q = route.query
-  if (q.writer || q.penciller || q.publisher || q.tag || q.genre || q.classification) {
+  if (q.writer || q.penciller || q.publisher || q.tag || q.genre || q.classification || q.favorites) {
     library.filters = {
       writer: q.writer || '',
       penciller: q.penciller || '',
@@ -133,6 +136,8 @@ function syncFromQuery() {
       tag: q.tag || '',
       genre: q.genre || '',
       classification: q.classification || '',
+      // Lien « Albums favoris » / « Tout voir » de la section Favoris du menu de gauche.
+      favorites: q.favorites === '1',
     }
   }
   if (tomesStore.tomes.length === 0) {
@@ -217,6 +222,7 @@ const filteredTomes = computed(() => {
   if (library.filters.genre)     list = list.filter(t => hasExact(t.genre, library.filters.genre))
   if (library.filters.tag)       list = list.filter(t => (t.user_tags || []).some(tag => norm(tag).includes(norm(library.filters.tag))))
   if (library.filters.classification) list = list.filter(t => t.classification === library.filters.classification)
+  if (library.filters.favorites) list = list.filter(t => favorites.isTome(t.id))
 
   // Filtre format
   if (library.filters.format)    list = list.filter(t => t.file_format === library.filters.format)
@@ -311,7 +317,7 @@ function searchTomeMetadata(tome) {
         <div
           v-for="tome in visibleTomes"
           :key="tome.id"
-          class="book-card"
+          class="book-card fav-host"
           :class="{ 'book-card-hidden': tome.hidden || tome.series_hidden, 'book-card-selected': selectedIds.has(tome.id), 'menu-open': openMenuId === tome.id }"
           :title="tome.title || tome.filename"
         >
@@ -340,6 +346,8 @@ function searchTomeMetadata(tome) {
                 @click.stop="toggleSelect(tome.id)"
               ></button>
             </Hint>
+
+            <FavoriteButton v-if="!selectMode" kind="tome" :id="tome.id" />
 
             <!-- Number badge -->
             <span v-if="tome.is_oneshot" class="book-badge book-badge-oneshot">One-shot</span>

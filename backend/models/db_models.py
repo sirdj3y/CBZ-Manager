@@ -89,6 +89,9 @@ class Series(Base):
     hidden_by_users: Mapped[list["UserHiddenSeries"]] = relationship(
         "UserHiddenSeries", cascade="all, delete-orphan"
     )
+    favorited_by: Mapped[list["UserFavorite"]] = relationship(
+        "UserFavorite", foreign_keys="UserFavorite.series_id", cascade="all, delete-orphan"
+    )
 
 
 class Tome(Base):
@@ -148,6 +151,9 @@ class Tome(Base):
     page_panels: Mapped[list["TomePagePanels"]] = relationship("TomePagePanels", cascade="all, delete-orphan")
     # Idem pour le temps de lecture (statistiques) — test : tests/test_deletion_cleanup.py.
     reading_activity: Mapped[list["ReadingActivity"]] = relationship("ReadingActivity", cascade="all, delete-orphan")
+    favorited_by: Mapped[list["UserFavorite"]] = relationship(
+        "UserFavorite", foreign_keys="UserFavorite.tome_id", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (
         Index("idx_tomes_series_id", "series_id"),
@@ -419,6 +425,7 @@ class User(Base):
     reading_activity: Mapped[list["ReadingActivity"]] = relationship("ReadingActivity", cascade="all, delete-orphan")
     smart_lists: Mapped[list["SmartList"]] = relationship("SmartList", cascade="all, delete-orphan")
     passkeys: Mapped[list["Passkey"]] = relationship("Passkey", cascade="all, delete-orphan")
+    favorites: Mapped[list["UserFavorite"]] = relationship("UserFavorite", cascade="all, delete-orphan")
 
 
 class Passkey(Base):
@@ -449,6 +456,27 @@ class UserHiddenSeries(Base):
 
     __table_args__ = (
         UniqueConstraint("user_id", "series_id", name="uq_user_hidden_series"),
+    )
+
+
+class UserFavorite(Base):
+    """Favori personnel : une série OU un album (exactement une des deux colonnes renseignée).
+    Une seule table plutôt que deux, pour un seul endpoint et un seul ordre de tri. sort_order
+    ne sert qu'aux séries (ordre choisi par glisser-déposer dans le menu de gauche) ; les
+    albums favoris s'affichent dans la page Albums filtrée, avec son propre tri."""
+    __tablename__ = "user_favorites"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    series_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("series.id", ondelete="CASCADE"), nullable=True)
+    tome_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("tomes.id", ondelete="CASCADE"), nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "series_id", name="uq_user_favorite_series"),
+        UniqueConstraint("user_id", "tome_id", name="uq_user_favorite_tome"),
+        Index("idx_user_favorites_user", "user_id"),
     )
 
 

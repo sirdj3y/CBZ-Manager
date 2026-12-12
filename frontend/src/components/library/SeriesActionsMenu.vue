@@ -5,6 +5,7 @@
 // carte). Position, débordement d'écran et navigation clavier gérés par Reka UI — plus de
 // calcul de position à la main pour échapper au défilement horizontal des rangées.
 import { useAuthStore } from '../../stores/auth'
+import { useFavoritesStore } from '../../stores/favorites'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/shadcn/dropdown-menu'
@@ -13,6 +14,7 @@ defineProps({ series: { type: Object, required: true } })
 const open = defineModel('open', { type: Boolean, default: false })
 defineEmits(['edit', 'enrich', 'rename', 'convert', 'download', 'set-cover', 'toggle-hidden', 'delete'])
 const authStore = useAuthStore()
+const favorites = useFavoritesStore()
 </script>
 
 <template>
@@ -21,6 +23,10 @@ const authStore = useAuthStore()
       <slot />
     </DropdownMenuTrigger>
     <DropdownMenuContent align="start" class="min-w-[190px]">
+      <DropdownMenuItem @select="favorites.toggleSeries(series.id)">
+        {{ favorites.isSeries(series.id) ? 'Retirer des favoris' : 'Ajouter aux favoris' }}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
       <template v-if="authStore.hasPermission('library.metadata_edit')">
         <DropdownMenuItem @select="$emit('edit', series)">Éditer les métadonnées</DropdownMenuItem>
         <DropdownMenuItem @select="$emit('enrich', series)">Compléter les métadonnées</DropdownMenuItem>

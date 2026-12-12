@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models.db_models import Metadata, Series, Tome, UserTomeData
+from ..models.db_models import Metadata, Series, Tome, UserFavorite, UserTomeData
 from .classification import CLASSIFICATIONS
 
 
@@ -26,6 +26,7 @@ FIELDS: list[dict] = [
     {"source": "file", "field": "updated_at", "label": "Mis à jour le", "type": "date"},
     {"source": "file", "field": "is_oneshot", "label": "One-shot", "type": "boolean"},
     {"source": "file", "field": "tag", "label": "Étiquette", "type": "text"},
+    {"source": "file", "field": "favorite", "label": "Album favori", "type": "boolean"},
     {"source": "metadata", "field": "Title", "label": "Titre (métadonnées)", "type": "text"},
     {"source": "metadata", "field": "Notes", "label": "Notes", "type": "text"},
     {"source": "metadata", "field": "Genre", "label": "Genre", "type": "text"},
@@ -40,6 +41,7 @@ FIELDS: list[dict] = [
     {"source": "metadata", "field": "Summary", "label": "Résumé", "type": "text"},
     {"source": "series", "field": "name", "label": "Nom de la série", "type": "text"},
     {"source": "series", "field": "classification", "label": "Classification", "type": "text", "choices": CLASSIFICATIONS},
+    {"source": "series", "field": "favorite", "label": "Série favorite", "type": "boolean"},
 ]
 
 OPERATORS_BY_TYPE: dict[str, list[str]] = {
@@ -184,6 +186,20 @@ def _tag_expr(operator: str, value, current_user_id: int):
     return ~sub.exists()
 
 
+def _favorite_expr(source: str, operator: str, value, current_user_id: int):
+    """Favoris personnels (UserFavorite) de l'utilisateur courant — album favori, ou album
+    dont la série est favorite."""
+    if operator != "is":
+        raise ValueError("Seul l'opérateur 'est' est valide pour ce champ")
+    if source == "file":
+        target = UserFavorite.tome_id == Tome.id
+    else:
+        target = UserFavorite.series_id == Tome.series_id
+    exists = select(UserFavorite.id).where(UserFavorite.user_id == current_user_id, target).exists()
+    truthy = str(value).strip().lower() in ("1", "true", "vrai", "oui", "yes")
+    return exists if truthy else ~exists
+
+
 def _build_condition(cond: dict, current_user_id: int):
     if not isinstance(cond, dict):
         raise ValueError("Chaque condition doit être un objet")
@@ -199,6 +215,8 @@ def _build_condition(cond: dict, current_user_id: int):
     if operator not in OPERATORS_BY_TYPE[meta["type"]]:
         raise ValueError(f"Opérateur '{operator}' invalide pour ce champ")
 
+    if field == "favorite" and source in ("file", "series"):
+        return _favorite_expr(source, operator, value, current_user_id)
     if source == "file" and field == "tag":
         return _tag_expr(operator, value, current_user_id)
     if source == "file" and field == "file_size_mb":

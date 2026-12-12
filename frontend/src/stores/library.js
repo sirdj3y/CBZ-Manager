@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { libraryApi } from '../api/library'
 import { useTomesStore } from './tomes'
+import { useFavoritesStore } from './favorites'
 import { normalizeSearch, sortTitle } from '../utils/text'
 
 export const useLibraryStore = defineStore('library', () => {
@@ -13,7 +14,8 @@ export const useLibraryStore = defineStore('library', () => {
   const sortBy = ref('name') // 'name' | 'added' | 'tomes' | 'updated'
   const sortDir = ref('asc') // 'asc' | 'desc'
   const showHidden = ref(false)
-  const filters = ref({}) // { writer, penciller, publisher, tag, noMeta }
+  const filters = ref({}) // { writer, penciller, publisher, tag, noMeta, favorites }
+  const favorites = useFavoritesStore()
   const scanJobId = ref(null)
   const scanProgress = ref({ processed: 0, total: 0, status: 'idle' })
 
@@ -35,6 +37,7 @@ export const useLibraryStore = defineStore('library', () => {
     if (f.genre)     list = list.filter(s => (s.genres || []).some(g => normalizeSearch(g).includes(normalizeSearch(f.genre))))
     if (f.noMeta)    list = list.filter(s => s.has_tomes_without_meta)
     if (f.classification) list = list.filter(s => s.classification === f.classification)
+    if (f.favorites) list = list.filter(s => favorites.isSeries(s.id))
 
     // Sort
     const sorted = [...list]
