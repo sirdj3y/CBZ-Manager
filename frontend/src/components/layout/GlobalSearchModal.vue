@@ -3,6 +3,7 @@ import { authorPath } from '../../utils/authorProfile'
 import { useAuthorPhotosStore } from '../../stores/authorPhotos'
 import { usePublisherLogosStore } from '../../stores/publisherLogos'
 import { publisherPath } from '../../utils/publisherProfile'
+import { avatarColor } from '../../utils/avatarColor'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ListboxFilter } from 'reka-ui'
@@ -44,12 +45,6 @@ onMounted(() => {
   if (!tomesStore.tomes.length) tomesStore.fetchAllTomes()
 })
 
-const AVATAR_HUES = [12, 28, 190, 265, 320, 150, 45]
-function avatarColor(name) {
-  let hash = 0
-  for (const ch of name || '') hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
-  return `hsl(${AVATAR_HUES[hash % AVATAR_HUES.length]}, 58%, 52%)`
-}
 
 const trimmedQuery = computed(() => query.value.trim())
 const hasQuery = computed(() => trimmedQuery.value.length > 0)

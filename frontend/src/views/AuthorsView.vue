@@ -10,6 +10,8 @@ import { authorPath } from '../utils/authorProfile'
 import { useAuthorPhotosStore } from '../stores/authorPhotos'
 import { usePublisherLogosStore } from '../stores/publisherLogos'
 import { publisherPath } from '../utils/publisherProfile'
+import { avatarColor, initialsOf } from '../utils/avatarColor'
+import Hint from '../components/ui/Hint.vue'
 
 const router = useRouter()
 const library = useLibraryStore()
@@ -20,6 +22,30 @@ onMounted(() => { photos.ensure(); logos.ensure() })
 const notif = useNotificationStore()
 
 const activeTab = ref('authors')
+
+// Grille (défaut) ou liste, mémorisé par onglet (issue #37).
+const VIEW_KEY = 'cbz-manager:authorsView'
+function loadViews() {
+  try { return { authors: 'grid', publishers: 'grid', ...JSON.parse(localStorage.getItem(VIEW_KEY) || '{}') } }
+  catch { return { authors: 'grid', publishers: 'grid' } }
+}
+const views = ref(loadViews())
+const view = computed(() => views.value[activeTab.value] || 'grid')
+const isGrid = computed(() => view.value === 'grid')
+function setView(v) {
+  views.value = { ...views.value, [activeTab.value]: v }
+  localStorage.setItem(VIEW_KEY, JSON.stringify(views.value))
+}
+function roleLabel(a) {
+  const r = a.roles || []
+  if (r.includes('writer') && r.includes('penciller')) return 'Scénario et dessin'
+  if (r.includes('writer')) return 'Scénario'
+  if (r.includes('penciller')) return 'Dessin'
+  return ''
+}
+function plural(n, word) {
+  return `${n} ${word}${n > 1 ? 's' : ''}`
+}
 const sortKey = ref('name')
 const sortDir = ref('asc')
 const nameFilter = ref('')
@@ -204,6 +230,18 @@ function goToLibrary(name) {
           />
         </div>
         <div class="authors-sort-wrap">
+          <div class="authors-view-toggle" role="group" aria-label="Affichage">
+            <Hint label="Grille">
+              <button type="button" :class="['authors-view-btn', { active: isGrid }]" :aria-pressed="view === 'grid'" @click="setView('grid')">
+                <SvgIcon name="layout-grid" />
+              </button>
+            </Hint>
+            <Hint label="Liste">
+              <button type="button" :class="['authors-view-btn', { active: !isGrid }]" :aria-pressed="view === 'list'" @click="setView('list')">
+                <SvgIcon name="list" />
+              </button>
+            </Hint>
+          </div>
           <label class="authors-sort-label" for="authors-sort-select">Trier par</label>
           <select id="authors-sort-select" v-model="sortSelect" class="form-control authors-sort-select">
             <option v-for="o in SORT_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
@@ -262,6 +300,29 @@ function goToLibrary(name) {
       </div>
       <div v-else-if="!filtered.length" class="authors-empty">
         Aucun résultat pour "{{ nameFilter || library.search }}"
+      </div>
+      <div v-else-if="view === 'grid'" :class="['people-grid', { 'people-grid-publishers': activeTab === 'publishers' }]" data-testid="authors-grid">
+        <router-link
+          v-for="author in filtered"
+          :key="author.name"
+          :to="activeTab === 'publishers' ? publisherPath(author.name) : authorPath(author.name)"
+          class="person-card"
+          data-testid="person-card"
+        >
+          <template v-if="activeTab === 'publishers'">
+            <span class="person-logo">
+              <img v-if="logos.logoFor(author.name)" :src="logos.logoFor(author.name)" alt="" loading="lazy" data-testid="publisher-card-logo" />
+              <span v-else class="person-logo-name">{{ author.name }}</span>
+            </span>
+          </template>
+          <template v-else>
+            <img v-if="photos.photoFor(author.name)" :src="photos.photoFor(author.name)" alt="" loading="lazy" class="person-photo" data-testid="author-card-photo" />
+            <span v-else class="person-photo person-initials" :style="{ background: avatarColor(author.name) }" aria-hidden="true">{{ initialsOf(author.name) }}</span>
+          </template>
+          <span class="person-name">{{ author.name }}</span>
+          <span v-if="activeTab === 'authors' && roleLabel(author)" class="person-role">{{ roleLabel(author) }}</span>
+          <span class="person-stats">{{ plural(author.series, 'série') }} · {{ plural(author.tomes, 'album') }}</span>
+        </router-link>
       </div>
       <div v-else class="authors-table-wrap">
         <table class="authors-table">
@@ -383,6 +444,58 @@ function goToLibrary(name) {
 }
 .authors-search-input { width: 100%; padding: 8px 12px 8px 34px; font-size: 0.85rem; }
 .authors-sort-wrap { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.authors-view-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; margin-right: 8px; }
+.authors-view-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 30px; border: none; background: var(--surface); color: var(--muted);
+  cursor: pointer; font-size: 15px; transition: background 0.15s, color 0.15s;
+}
+.authors-view-btn + .authors-view-btn { border-left: 1px solid var(--border); }
+.authors-view-btn:hover { background: var(--light); color: var(--text); }
+.authors-view-btn.active { background: var(--vermilion-light); color: var(--vermilion); }
+
+/* Grille (issue #37) */
+.people-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.people-grid-publishers { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.person-card {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px;
+  padding: 16px 12px 14px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-sm); color: var(--text); text-decoration: none;
+  transition: box-shadow 0.18s, transform 0.18s;
+}
+.person-card:hover { text-decoration: none; transform: translateY(-2px); box-shadow: 0 0 0 1.5px var(--primary), var(--shadow-lg); }
+.person-photo {
+  width: 96px; height: 96px; border-radius: 50%; margin-bottom: 10px;
+  object-fit: cover; object-position: center 20%;
+  background: var(--light); box-shadow: 0 0 0 1px var(--border);
+}
+.person-initials {
+  display: flex; align-items: center; justify-content: center; box-shadow: none;
+  color: #fff; font-family: var(--font-display); font-size: 1.9rem;
+}
+/* Logos : fond blanc même en thème sombre (prévus pour un fond clair). */
+.person-logo {
+  width: 100%; height: 96px; margin-bottom: 10px; padding: 12px;
+  display: flex; align-items: center; justify-content: center;
+  background: #fff; border-radius: var(--radius-sm); box-shadow: 0 0 0 1px var(--border);
+}
+.person-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.person-logo-name {
+  font-family: var(--font-display); text-transform: uppercase; font-size: 1.15rem; line-height: 1.1;
+  color: #2b2b2b; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical;
+}
+.person-name {
+  font-size: 0.86rem; font-weight: 600; line-height: 1.3;
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical;
+}
+.person-role { font-size: 0.74rem; color: var(--vermilion); }
+.person-stats { font-size: 0.74rem; color: var(--muted); }
+@media (max-width: 620px) {
+  .people-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+  .people-grid-publishers { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .person-photo { width: 76px; height: 76px; }
+}
 .authors-sort-label { font-size: 0.82rem; color: var(--muted); white-space: nowrap; }
 .authors-sort-select { padding: 7px 10px; font-size: 0.82rem; width: auto; }
 

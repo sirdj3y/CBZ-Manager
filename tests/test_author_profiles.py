@@ -265,3 +265,12 @@ async def _missing():
     from backend.services import author_sync
     async with AsyncSessionLocal() as db:
         return await author_sync.missing_authors(db)
+
+
+def test_liste_des_auteurs_roles_et_comptes(scanned):
+    """Grille des auteurs (issue #37) : rôle affiché, album compté une fois même si l'auteur
+    en signe scénario et dessin."""
+    tome = [t for t in scanned.get("/api/tomes").json() if t["file_format"] == "cbz"][0]
+    assert scanned.put(f"/api/tomes/{tome['id']}/metadata", json={"Writer": "Solo Complet", "Penciller": "Solo Complet"}).status_code == 200
+    a = next(x for x in scanned.get("/api/library/authors").json()["authors"] if x["name"] == "Solo Complet")
+    assert a["tomes"] == 1 and a["roles"] == ["penciller", "writer"]

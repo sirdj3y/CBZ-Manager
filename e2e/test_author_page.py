@@ -104,7 +104,21 @@ def test_fiche_auteur_en_ligne(page):
 
         # Photo sur la page Auteurs et dans la recherche.
         goto(page, "/authors")
+        # Grille par défaut (issue #37) : photo, rôle et chiffres sur la carte.
+        card = page.locator("[data-testid=person-card]", has_text="Akira Toriyama")
+        card.locator("[data-testid=author-card-photo]").wait_for()
+        assert "Scénario et dessin" in card.inner_text() and "1 série" in card.inner_text()
+        page.locator(".authors-main").screenshot(path="e2e/artifacts/auteurs-grille.png")
+        # Bascule en liste, mémorisée au rechargement ; l'onglet Éditeurs reste en grille.
+        page.get_by_role("button", name="Liste", exact=True).click()
         page.locator("tr.author-row", has_text="Akira Toriyama").locator("[data-testid=author-thumb]").wait_for()
+        page.reload()
+        page.locator("tr.author-row", has_text="Akira Toriyama").wait_for()
+        page.get_by_role("button", name="Éditeurs").click()
+        assert page.get_by_role("button", name="Grille", exact=True).get_attribute("aria-pressed") == "true"
+        page.locator(".authors-tab", has_text="Auteurs").click()
+        page.get_by_role("button", name="Grille", exact=True).click()
+        page.locator("[data-testid=authors-grid]").wait_for()
         page.keyboard.press("Control+k")
         page.keyboard.type("toriyama")
         page.locator("[data-testid=search-author-photo]").first.wait_for()

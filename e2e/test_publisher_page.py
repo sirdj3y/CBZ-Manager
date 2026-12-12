@@ -56,7 +56,7 @@ def test_page_editeur(page):
         # Logo sur la page Auteurs (onglet Éditeurs) et dans la recherche.
         goto(page, "/authors")
         page.get_by_role("button", name="Éditeurs").click()
-        page.locator("tr.author-row", has_text=EDITEUR).locator("[data-testid=publisher-thumb]").wait_for()
+        page.locator("[data-testid=person-card]", has_text=EDITEUR).locator("[data-testid=publisher-card-logo]").wait_for()
         page.keyboard.press("Control+k")
         page.keyboard.type("testeuses")
         page.locator("[data-testid=search-publisher-logo]").first.wait_for()

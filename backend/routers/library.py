@@ -188,23 +188,30 @@ async def list_authors(db: AsyncSession = Depends(get_db), current_user: User = 
         )
     )).all()
 
-    authors:    dict[str, dict] = defaultdict(lambda: {"tomes": 0, "series": set()})
-    publishers: dict[str, dict] = defaultdict(lambda: {"tomes": 0, "series": set()})
+    authors:    dict[str, dict] = defaultdict(lambda: {"tomes": 0, "series": set(), "roles": set()})
+    publishers: dict[str, dict] = defaultdict(lambda: {"tomes": 0, "series": set(), "roles": set()})
     genres_set: set[str] = set()
     tags_set: set[str] = set()
 
-    def add(bucket: dict, raw: str, series_id: int):
+    def add(bucket: dict, raw: str, series_id: int, role: str | None = None):
         v = raw.strip()
         if not v:
             return
         bucket[v]["tomes"] += 1
         bucket[v]["series"].add(series_id)
+        if role:
+            bucket[v]["roles"].add(role)
 
     for writer, penciller, publisher, genre, series_id, user_tag_list in rows:
-        for field in [writer, penciller]:
-            if field:
-                for v in field.split(","):
-                    add(authors, v, series_id)
+        # Un album compte une fois par auteur, même s'il en signe scénario et dessin.
+        roles_by_name: dict[str, set[str]] = defaultdict(set)
+        for field, role in ((writer, "writer"), (penciller, "penciller")):
+            for v in (field or "").split(","):
+                if v.strip():
+                    roles_by_name[v.strip()].add(role)
+        for v, roles in roles_by_name.items():
+            add(authors, v, series_id)
+            authors[v]["roles"].update(roles)
         if publisher:
             for v in publisher.split(","):
                 add(publishers, v, series_id)
@@ -217,7 +224,8 @@ async def list_authors(db: AsyncSession = Depends(get_db), current_user: User = 
 
     def fmt(d: dict) -> list:
         return sorted([
-            {"name": k, "tomes": v["tomes"], "series": len(v["series"])}
+            # roles : "writer"/"penciller" (rôle affiché sur la grille des auteurs, issue #37)
+            {"name": k, "tomes": v["tomes"], "series": len(v["series"]), "roles": sorted(v["roles"])}
             for k, v in d.items()
         ], key=lambda x: x["name"].lower())
 
