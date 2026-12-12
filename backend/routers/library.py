@@ -100,7 +100,7 @@ async def build_series_out_list(db: AsyncSession, series_list: list[Series], cur
         if s.cover_tome_id:
             cover_map[s.id] = _cover_url(s.cover_tome_id, True)
 
-    # Éventail de la carte série (issue #20) : 2 autres albums, dans l'ordre numérique des
+    # Défilement au survol de la carte série (issue #20) : 4 autres albums au plus, dans l'ordre numérique des
     # tomes (Tome.number est du texte, « 10 » passerait avant « 2 » avec le seul ORDER BY).
     main_cover_tome = {s.id: s.cover_tome_id for s in series_list if s.cover_tome_id}
     by_series: dict[int, list] = defaultdict(list)
@@ -110,7 +110,7 @@ async def build_series_out_list(db: AsyncSession, series_list: list[Series], cur
     for series_id, rows in by_series.items():
         rows.sort(key=lambda r: r[0])
         main = main_cover_tome.get(series_id, rows[0][1])
-        preview_map[series_id] = [_cover_url(tid, cached, updated) for _, tid, cached, updated in rows if tid != main][:2]
+        preview_map[series_id] = [_cover_url(tid, cached, updated) for _, tid, cached, updated in rows if tid != main][:4]
 
     # Agrégation
     agg: dict[int, dict] = defaultdict(lambda: {
