@@ -53,8 +53,32 @@ const sidebarOpen = ref(localStorage.getItem(SIDEBAR_KEY) !== '0')
 const mobileMenuOpen = ref(false)
 const showLabels = computed(() => sidebarOpen.value || mobileMenuOpen.value)
 // Section « Outils » du menu : affichée si au moins une de ses entrées l'est.
-const hasToolsSection = computed(() => ['library.missing_albums', 'library.read', 'library.import']
+const hasToolsSection = computed(() => ['library.missing_albums', 'library.read']
   .some(p => authStore.hasPermission(p)))
+
+// Sections repliables (Favoris, Listes, Outils) d'un clic sur leur titre, mémorisé comme
+// l'état du menu réduit. Menu réduit (icônes seules) : tout reste affiché, il n'y a pas de
+// titre sur lequel cliquer pour déplier.
+const SECTIONS_KEY = 'cmw-sidebar-folded'
+function readFolded() {
+  try { return new Set(JSON.parse(localStorage.getItem(SECTIONS_KEY) || '[]')) } catch { return new Set() }
+}
+const foldedSections = ref(readFolded())
+function toggleSection(key) {
+  const next = new Set(foldedSections.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  foldedSections.value = next
+  localStorage.setItem(SECTIONS_KEY, JSON.stringify([...next]))
+}
+const isFolded = (key) => showLabels.value && foldedSections.value.has(key)
+
+// Le compte est en bas du menu sur bureau, dans la barre du haut sur mobile (menu en tiroir).
+const mobileQuery = window.matchMedia('(max-width: 768px)')
+const isMobile = ref(mobileQuery.matches)
+const onMobileChange = (e) => { isMobile.value = e.matches }
+onMounted(() => mobileQuery.addEventListener('change', onMobileChange))
+onUnmounted(() => mobileQuery.removeEventListener('change', onMobileChange))
 const appVersion = __APP_VERSION__
 // Préprod uniquement : date du build affichée discrètement sous la version, pour savoir si la
 // dernière mise à jour poussée sur develop est bien arrivée (voir utils/buildInfo.js).
@@ -161,6 +185,10 @@ const favSeries = computed(() => favorites.seriesIds.map(id => seriesById.value.
 const favSeriesShown = computed(() => favSeries.value.slice(0, FAV_SIDEBAR_MAX))
 const hasFavorites = computed(() => favSeries.value.length > 0 || favorites.tomeIds.length > 0)
 const onFavoriteBooks = computed(() => route.path === '/books' && route.query.favorites === '1')
+// Fiche d'une série listée dans les Favoris (ou page Séries filtrée) : seule l'entrée Favoris
+// est surlignée, pas aussi « Séries ».
+const onFavoriteSeries = computed(() => (route.path === '/series' && route.query.favorites === '1')
+  || (!isFolded('favorites') && favSeriesShown.value.some(fs => route.path === `/series/${fs.id}`)))
 
 const draggedFavId = ref(null)
 function onFavDragStart(s) { draggedFavId.value = s.id }
@@ -215,7 +243,6 @@ function openNotifItem(item) {
 // Le flyout est téléporté dans <body> en position:fixed plutôt qu'un simple position:absolute
 // dans .sidebar : .sidebar a overflow-x:hidden + overflow-y:auto (pour son propre scroll), qui
 // le rognerait sinon. Les menus "⋮" sont des DropdownMenu (rendus hors de la sidebar par Reka UI).
-const smartListsOpen = ref(false)
 const confirmDeleteSmartList = ref(null)
 const deletingSmartList = ref(false)
 const duplicatingSmartList = ref(false)
@@ -229,16 +256,6 @@ function setSmartListMenu(id, open) {
 
 const flyoutOpen = ref(false)
 const smartListsIconTriggerRef = ref(null)
-
-function onSmartListsToggleClick() {
-  if (showLabels.value) {
-    smartListsOpen.value = !smartListsOpen.value
-    return
-  }
-  // Sidebar réduite (icônes seules) : pas de place pour déplier la liste en ligne, on
-  // ouvre un popover flottant à côté de l'icône à la place (Popover, positionné par Reka UI).
-  flyoutOpen.value = !flyoutOpen.value
-}
 
 function openCreateSmartList() {
   smartListsStore.openCreate()
@@ -361,191 +378,225 @@ function fmtRelative(iso) {
         </div>
       </div>
 
+      <!-- Action principale : importer (bouton plutôt qu'une entrée de menu parmi d'autres). -->
+      <div v-if="authStore.hasPermission('library.import')" :class="['sidebar-cta', { 'sidebar-cta-collapsed': !showLabels }]">
+        <Hint :label="showLabels ? '' : 'Importer'" side="right">
+          <router-link to="/import" :class="['sidebar-import-btn', { 'sidebar-import-btn-active': route.path === '/import' }]" data-testid="sidebar-import">
+            <SvgIcon name="upload" class="sidebar-import-icon" />
+            <span v-if="showLabels">Importer</span>
+          </router-link>
+        </Hint>
+      </div>
+
       <!-- Nav items -->
       <nav class="sidebar-nav">
-        <!-- Sections titrées : petit titre menu déplié, fin séparateur menu réduit (pas la
-             place pour du texte à côté des icônes seules). -->
+        <!-- Sections titrées : petit titre menu déplié (repliable d'un clic, sauf
+             Bibliothèque, mémorisé), fin séparateur menu réduit. -->
         <template v-if="authStore.hasPermission('library.read')">
           <p v-if="showLabels" class="nav-section-title">Bibliothèque</p>
+          <router-link to="/" :class="['nav-item', { 'nav-item-active': route.path === '/' }]">
+            <SvgIcon name="home" class="nav-icon" />
+            <span v-if="showLabels" class="nav-label">Accueil</span>
+          </router-link>
+          <router-link to="/series" :class="['nav-item', { 'nav-item-active': route.path.startsWith('/series') && !onFavoriteSeries }]">
+            <SvgIcon name="serie" class="nav-icon" />
+            <span v-if="showLabels" class="nav-label">Séries</span>
+            <span v-if="showLabels && seriesCount" class="nav-count">{{ seriesCount }}</span>
+          </router-link>
+          <router-link to="/books" :class="['nav-item', { 'nav-item-active': route.path === '/books' && !onFavoriteBooks }]">
+            <SvgIcon name="comic" class="nav-icon" />
+            <span v-if="showLabels" class="nav-label">Albums</span>
+            <span v-if="showLabels && albumsCount" class="nav-count">{{ albumsCount }}</span>
+          </router-link>
+          <router-link to="/authors" :class="['nav-item', { 'nav-item-active': route.path === '/authors' }]">
+            <SvgIcon name="author" class="nav-icon" />
+            <span v-if="showLabels" class="nav-label">Auteurs</span>
+            <span v-if="showLabels && authorsCount" class="nav-count">{{ authorsCount }}</span>
+          </router-link>
         </template>
-        <router-link v-if="authStore.hasPermission('library.read')" to="/" :class="['nav-item', { 'nav-item-active': route.path === '/' }]">
-          <SvgIcon name="home" class="nav-icon" />
-          <span v-if="showLabels" class="nav-label">Accueil</span>
-        </router-link>
-        <router-link v-if="authStore.hasPermission('library.read')" to="/series" :class="['nav-item', { 'nav-item-active': route.path.startsWith('/series') }]">
-          <SvgIcon name="serie" class="nav-icon" />
-          <span v-if="showLabels" class="nav-label">Séries</span>
-          <span v-if="showLabels && seriesCount" class="nav-count">{{ seriesCount }}</span>
-        </router-link>
-        <router-link v-if="authStore.hasPermission('library.read')" to="/books" :class="['nav-item', { 'nav-item-active': route.path === '/books' && !onFavoriteBooks }]">
-          <SvgIcon name="comic" class="nav-icon" />
-          <span v-if="showLabels" class="nav-label">Albums</span>
-          <span v-if="showLabels && albumsCount" class="nav-count">{{ albumsCount }}</span>
-        </router-link>
-        <router-link v-if="authStore.hasPermission('library.read')" to="/authors" :class="['nav-item', { 'nav-item-active': route.path === '/authors' }]">
-          <SvgIcon name="author" class="nav-icon" />
-          <span v-if="showLabels" class="nav-label">Auteurs</span>
-          <span v-if="showLabels && authorsCount" class="nav-count">{{ authorsCount }}</span>
-        </router-link>
-        <template v-if="authStore.hasPermission('library.read')">
-          <!-- Sidebar réduite : l'icône sert d'ancre au flyout (Popover) ; sidebar dépliée : elle
-               déplie la liste en ligne ci-dessous (voir onSmartListsToggleClick). -->
-          <Popover v-model:open="flyoutOpen">
-            <PopoverAnchor as-child>
-              <div
-                class="nav-item smart-lists-toggle"
-                ref="smartListsIconTriggerRef"
-                @click="onSmartListsToggleClick"
-              >
-                <SvgIcon name="sparkles" class="nav-icon" />
-                <span v-if="showLabels" class="nav-label">Smart list</span>
-                <SvgIcon v-if="showLabels" :name="smartListsOpen ? 'chevron-up' : 'chevron-down'" class="nav-chevron smart-lists-chevron" />
-                <Hint v-if="showLabels" label="Nouvelle liste">
-                  <button class="nav-header-btn" @click.stop="openCreateSmartList">+</button>
-                </Hint>
-              </div>
-            </PopoverAnchor>
-            <PopoverContent
-              side="right" align="start" :side-offset="8"
-              class="w-auto border-0 bg-transparent p-0 shadow-none"
-              @interact-outside="keepFlyoutOpen"
-            >
-              <div class="smart-lists-flyout">
-                <div class="smart-lists-flyout-header">
-                  <span class="smart-lists-flyout-title">Smart list</span>
-                  <Hint label="Nouvelle liste">
-                    <button class="nav-header-btn" @click="openCreateSmartList">+</button>
-                  </Hint>
-                </div>
-                <p v-if="smartListsStore.loaded && !smartListsStore.lists.length" class="nav-empty-hint">Aucune liste</p>
-                <div
-                  v-for="sl in smartListsStore.lists" :key="sl.id"
-                  class="smart-list-row"
-                  :class="{ 'smart-list-row-dragging': draggedListId === sl.id }"
-                  draggable="true"
-                  @dragstart="onDragStart(sl)"
-                  @dragover.prevent="onDragOver(sl)"
-                  @drop="onDrop"
-                  @dragend="onDragEnd"
-                >
-                  <router-link
-                    :to="`/collections/${sl.id}`"
-                    :title="sl.name"
-                    :class="['nav-item', 'nav-sub-item', 'smart-list-link', { 'nav-item-active': route.path === `/collections/${sl.id}` }]"
-                    @click="flyoutOpen = false"
-                  >
-                    <span class="nav-label">{{ sl.name }}</span>
-                  </router-link>
-                  <div class="nav-inline-menu-wrap">
-                    <DropdownMenu :open="smartListMenuId === sl.id" :modal="false" @update:open="setSmartListMenu(sl.id, $event)">
-                      <DropdownMenuTrigger as-child>
-                        <button title="Options" aria-label="Options" class="nav-header-btn nav-header-btn-sub">
-                          <SvgIcon name="more-vertical" style="font-size:13px" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" class="min-w-[180px]">
-                        <DropdownMenuItem v-if="sl.can_edit" @select="openEditSmartList(sl)">Modifier</DropdownMenuItem>
-                        <DropdownMenuItem :disabled="duplicatingSmartList" @select="duplicateSmartList(sl)">{{ duplicatingSmartList ? 'Duplication…' : 'Dupliquer' }}</DropdownMenuItem>
-                        <template v-if="sl.can_edit">
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem variant="destructive" @select="confirmDeleteSmartList = sl">Supprimer</DropdownMenuItem>
-                        </template>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </div>
-              </div>
-            </PopoverContent>
-          </Popover>
-          <!-- Sidebar dépliée : liste en ligne, dépliable/repliable. En mode réduit (icônes
-               seules), pas de rendu ici — voir le flyout téléporté plus bas. -->
-          <template v-if="smartListsOpen && showLabels">
-            <p v-if="smartListsStore.loaded && !smartListsStore.lists.length" class="nav-empty-hint">Aucune liste</p>
-            <div
-              v-for="sl in smartListsStore.lists" :key="sl.id"
-              class="smart-list-row"
-              :class="{ 'smart-list-row-dragging': draggedListId === sl.id }"
-              draggable="true"
-              @dragstart="onDragStart(sl)"
-              @dragover.prevent="onDragOver(sl)"
-              @drop="onDrop"
-              @dragend="onDragEnd"
-            >
+
+        <!-- Favoris -->
+        <template v-if="authStore.hasPermission('library.read') && hasFavorites">
+          <div v-if="showLabels" class="nav-section-head">
+            <button class="nav-section-title nav-section-toggle" :aria-expanded="!isFolded('favorites')" @click="toggleSection('favorites')">
+              <span>Favoris</span>
+              <SvgIcon name="chevron-down" :class="['nav-section-chevron', { 'nav-section-chevron-folded': isFolded('favorites') }]" />
+            </button>
+          </div>
+          <div v-else class="nav-divider" />
+          <template v-if="!isFolded('favorites')">
+            <Hint v-for="fs in favSeriesShown" :key="fs.id" :label="showLabels ? '' : fs.name" side="right">
               <router-link
-                :to="`/collections/${sl.id}`"
-                :title="sl.name"
-                :class="['nav-item', 'nav-sub-item', 'smart-list-link', { 'nav-item-active': route.path === `/collections/${sl.id}` }]"
+                :to="`/series/${fs.id}`"
+                :title="showLabels ? fs.name : undefined"
+                :class="['nav-item', 'fav-nav-item', { 'nav-item-active': route.path === `/series/${fs.id}`, 'fav-nav-dragging': draggedFavId === fs.id }]"
+                data-testid="fav-series-link"
+                draggable="true"
+                @dragstart="onFavDragStart(fs)"
+                @dragover.prevent="onFavDragOver(fs)"
+                @drop="onFavDrop"
+                @dragend="onFavDragEnd"
               >
-                <span class="nav-label">{{ sl.name }}</span>
+                <img v-if="fs.cover_url" :src="fs.cover_url" class="fav-nav-thumb" alt="" loading="lazy" draggable="false" />
+                <span v-else class="fav-nav-thumb" />
+                <span v-if="showLabels" class="nav-label">{{ fs.name }}</span>
               </router-link>
-              <div class="nav-inline-menu-wrap">
-                <DropdownMenu :open="smartListMenuId === sl.id" :modal="false" @update:open="setSmartListMenu(sl.id, $event)">
-                  <DropdownMenuTrigger as-child>
-                    <button title="Options" aria-label="Options" class="nav-header-btn nav-header-btn-sub">
-                      <SvgIcon name="more-vertical" style="font-size:13px" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" class="min-w-[180px]">
-                    <DropdownMenuItem v-if="sl.can_edit" @select="openEditSmartList(sl)">Modifier</DropdownMenuItem>
-                    <DropdownMenuItem :disabled="duplicatingSmartList" @select="duplicateSmartList(sl)">{{ duplicatingSmartList ? 'Duplication…' : 'Dupliquer' }}</DropdownMenuItem>
-                    <template v-if="sl.can_edit">
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem variant="destructive" @select="confirmDeleteSmartList = sl">Supprimer</DropdownMenuItem>
-                    </template>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </div>
+            </Hint>
+            <router-link v-if="showLabels && favSeries.length > favSeriesShown.length" to="/series?favorites=1" :class="['nav-item', 'fav-nav-more', { 'nav-item-active': route.path === '/series' && route.query.favorites === '1' }]">
+              Tout voir ({{ favSeries.length }})
+            </router-link>
+            <Hint v-if="favorites.tomeIds.length" :label="showLabels ? '' : 'Albums favoris'" side="right">
+              <router-link to="/books?favorites=1" :class="['nav-item', { 'nav-item-active': onFavoriteBooks }]" data-testid="fav-books-link">
+                <SvgIcon name="heart" class="nav-icon" />
+                <span v-if="showLabels" class="nav-label">Albums favoris</span>
+                <span v-if="showLabels" class="nav-count">{{ favorites.tomeIds.length }}</span>
+              </router-link>
+            </Hint>
           </template>
         </template>
-        <template v-if="authStore.hasPermission('library.read') && hasFavorites">
-          <p v-if="showLabels" class="nav-section-title">Favoris</p>
-          <div v-else class="nav-divider" />
-          <Hint v-for="fs in favSeriesShown" :key="fs.id" :label="showLabels ? '' : fs.name" side="right">
-            <router-link
-              :to="`/series/${fs.id}`"
-              :title="showLabels ? fs.name : undefined"
-              :class="['nav-item', 'fav-nav-item', { 'nav-item-active': route.path === `/series/${fs.id}`, 'fav-nav-dragging': draggedFavId === fs.id }]"
-              data-testid="fav-series-link"
-              draggable="true"
-              @dragstart="onFavDragStart(fs)"
-              @dragover.prevent="onFavDragOver(fs)"
-              @drop="onFavDrop"
-              @dragend="onFavDragEnd"
-            >
-              <img v-if="fs.cover_url" :src="fs.cover_url" class="fav-nav-thumb" alt="" loading="lazy" draggable="false" />
-              <span v-else class="fav-nav-thumb" />
-              <span v-if="showLabels" class="nav-label">{{ fs.name }}</span>
-            </router-link>
-          </Hint>
-          <router-link v-if="showLabels && favSeries.length > favSeriesShown.length" to="/series?favorites=1" class="nav-item nav-sub-item fav-nav-more">
-            Tout voir ({{ favSeries.length }})
-          </router-link>
-          <Hint v-if="favorites.tomeIds.length" :label="showLabels ? '' : 'Albums favoris'" side="right">
-            <router-link to="/books?favorites=1" :class="['nav-item', { 'nav-item-active': onFavoriteBooks }]" data-testid="fav-books-link">
-              <SvgIcon name="heart" class="nav-icon" />
-              <span v-if="showLabels" class="nav-label">Albums favoris</span>
-              <span v-if="showLabels" class="nav-count">{{ favorites.tomeIds.length }}</span>
-            </router-link>
-          </Hint>
+
+        <!-- Listes (smart lists) : section en ligne menu déplié ; menu réduit, une icône qui
+             ouvre un popover flottant (pas la place d'afficher les noms). -->
+        <template v-if="authStore.hasPermission('library.read')">
+          <template v-if="showLabels">
+            <div class="nav-section-head">
+              <button class="nav-section-title nav-section-toggle" :aria-expanded="!isFolded('lists')" @click="toggleSection('lists')">
+                <span>Listes</span>
+                <SvgIcon name="chevron-down" :class="['nav-section-chevron', { 'nav-section-chevron-folded': isFolded('lists') }]" />
+              </button>
+              <Hint label="Nouvelle liste">
+                <button class="nav-header-btn nav-section-add" @click="openCreateSmartList">+</button>
+              </Hint>
+            </div>
+            <template v-if="!isFolded('lists')">
+              <p v-if="smartListsStore.loaded && !smartListsStore.lists.length" class="nav-empty-hint">Aucune liste</p>
+              <div
+                v-for="sl in smartListsStore.lists" :key="sl.id"
+                class="smart-list-row smart-list-row-section"
+                :class="{ 'smart-list-row-dragging': draggedListId === sl.id }"
+                draggable="true"
+                @dragstart="onDragStart(sl)"
+                @dragover.prevent="onDragOver(sl)"
+                @drop="onDrop"
+                @dragend="onDragEnd"
+              >
+                <router-link
+                  :to="`/collections/${sl.id}`"
+                  :title="sl.name"
+                  :class="['nav-item', 'smart-list-link', { 'nav-item-active': route.path === `/collections/${sl.id}` }]"
+                >
+                  <SvgIcon name="sparkles" class="nav-icon nav-icon-list" />
+                  <span class="nav-label">{{ sl.name }}</span>
+                </router-link>
+                <div class="nav-inline-menu-wrap">
+                  <DropdownMenu :open="smartListMenuId === sl.id" :modal="false" @update:open="setSmartListMenu(sl.id, $event)">
+                    <DropdownMenuTrigger as-child>
+                      <button title="Options" aria-label="Options" class="nav-header-btn nav-header-btn-sub">
+                        <SvgIcon name="more-vertical" style="font-size:13px" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" class="min-w-[180px]">
+                      <DropdownMenuItem v-if="sl.can_edit" @select="openEditSmartList(sl)">Modifier</DropdownMenuItem>
+                      <DropdownMenuItem :disabled="duplicatingSmartList" @select="duplicateSmartList(sl)">{{ duplicatingSmartList ? 'Duplication…' : 'Dupliquer' }}</DropdownMenuItem>
+                      <template v-if="sl.can_edit">
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" @select="confirmDeleteSmartList = sl">Supprimer</DropdownMenuItem>
+                      </template>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </div>
+            </template>
+          </template>
+          <template v-else>
+            <div class="nav-divider" />
+            <Popover v-model:open="flyoutOpen">
+              <PopoverAnchor as-child>
+                <div
+                  class="nav-item smart-lists-toggle"
+                  ref="smartListsIconTriggerRef"
+                  title="Listes"
+                  @click="flyoutOpen = !flyoutOpen"
+                >
+                  <SvgIcon name="sparkles" class="nav-icon" />
+                </div>
+              </PopoverAnchor>
+              <PopoverContent
+                side="right" align="start" :side-offset="8"
+                class="w-auto border-0 bg-transparent p-0 shadow-none"
+                @interact-outside="keepFlyoutOpen"
+              >
+                <div class="smart-lists-flyout">
+                  <div class="smart-lists-flyout-header">
+                    <span class="smart-lists-flyout-title">Listes</span>
+                    <Hint label="Nouvelle liste">
+                      <button class="nav-header-btn" @click="openCreateSmartList">+</button>
+                    </Hint>
+                  </div>
+                  <p v-if="smartListsStore.loaded && !smartListsStore.lists.length" class="nav-empty-hint">Aucune liste</p>
+                  <div
+                    v-for="sl in smartListsStore.lists" :key="sl.id"
+                    class="smart-list-row"
+                    :class="{ 'smart-list-row-dragging': draggedListId === sl.id }"
+                    draggable="true"
+                    @dragstart="onDragStart(sl)"
+                    @dragover.prevent="onDragOver(sl)"
+                    @drop="onDrop"
+                    @dragend="onDragEnd"
+                  >
+                    <router-link
+                      :to="`/collections/${sl.id}`"
+                      :title="sl.name"
+                      :class="['nav-item', 'nav-sub-item', 'smart-list-link', { 'nav-item-active': route.path === `/collections/${sl.id}` }]"
+                      @click="flyoutOpen = false"
+                    >
+                      <span class="nav-label">{{ sl.name }}</span>
+                    </router-link>
+                    <div class="nav-inline-menu-wrap">
+                      <DropdownMenu :open="smartListMenuId === sl.id" :modal="false" @update:open="setSmartListMenu(sl.id, $event)">
+                        <DropdownMenuTrigger as-child>
+                          <button title="Options" aria-label="Options" class="nav-header-btn nav-header-btn-sub">
+                            <SvgIcon name="more-vertical" style="font-size:13px" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" class="min-w-[180px]">
+                          <DropdownMenuItem v-if="sl.can_edit" @select="openEditSmartList(sl)">Modifier</DropdownMenuItem>
+                          <DropdownMenuItem :disabled="duplicatingSmartList" @select="duplicateSmartList(sl)">{{ duplicatingSmartList ? 'Duplication…' : 'Dupliquer' }}</DropdownMenuItem>
+                          <template v-if="sl.can_edit">
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem variant="destructive" @select="confirmDeleteSmartList = sl">Supprimer</DropdownMenuItem>
+                          </template>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
+          </template>
         </template>
+
+        <!-- Outils -->
         <template v-if="hasToolsSection">
-          <p v-if="showLabels" class="nav-section-title">Outils</p>
+          <div v-if="showLabels" class="nav-section-head">
+            <button class="nav-section-title nav-section-toggle" :aria-expanded="!isFolded('tools')" @click="toggleSection('tools')">
+              <span>Outils</span>
+              <SvgIcon name="chevron-down" :class="['nav-section-chevron', { 'nav-section-chevron-folded': isFolded('tools') }]" />
+            </button>
+          </div>
           <div v-else class="nav-divider" />
+          <template v-if="!isFolded('tools')">
+            <router-link v-if="authStore.hasPermission('library.missing_albums')" to="/missing-albums" :class="['nav-item', { 'nav-item-active': route.path === '/missing-albums' }]">
+              <SvgIcon name="search" class="nav-icon" />
+              <span v-if="showLabels" class="nav-label">Albums manquants</span>
+              <span v-if="missingAlbumsStore.count && showLabels" class="nav-count nav-count-accent">{{ missingAlbumsStore.count > 99 ? '99+' : missingAlbumsStore.count }}</span>
+            </router-link>
+            <router-link v-if="authStore.hasPermission('library.read')" to="/stats" :class="['nav-item', { 'nav-item-active': route.path === '/stats' }]">
+              <SvgIcon name="stats" class="nav-icon" />
+              <span v-if="showLabels" class="nav-label">Statistiques</span>
+            </router-link>
+          </template>
         </template>
-        <router-link v-if="authStore.hasPermission('library.missing_albums')" to="/missing-albums" :class="['nav-item', { 'nav-item-active': route.path === '/missing-albums' }]">
-          <SvgIcon name="search" class="nav-icon" />
-          <span v-if="showLabels" class="nav-label">Albums manquants</span>
-          <span v-if="missingAlbumsStore.count && showLabels" class="nav-count">{{ missingAlbumsStore.count > 99 ? '99+' : missingAlbumsStore.count }}</span>
-        </router-link>
-        <router-link v-if="authStore.hasPermission('library.read')" to="/stats" :class="['nav-item', { 'nav-item-active': route.path === '/stats' }]">
-          <SvgIcon name="stats" class="nav-icon" />
-          <span v-if="showLabels" class="nav-label">Statistiques</span>
-        </router-link>
-        <router-link v-if="authStore.hasPermission('library.import')" to="/import" :class="['nav-item', { 'nav-item-active': route.path === '/import' }]">
-          <SvgIcon name="upload" class="nav-icon" />
-          <span v-if="showLabels" class="nav-label">Importer</span>
-        </router-link>
       </nav>
 
       <!-- Configuration : visible pour l'admin ou tout profil avec library.settings (voir
@@ -554,11 +605,8 @@ function fmtRelative(iso) {
            pages sont accessibles par permission. Le bouton doit rester masqué pour qui n'a ni
            l'un ni l'autre — sinon il "s'ouvre" au clic sur un sous-menu vide, visuellement
            indiscernable d'un menu cassé. -->
-      <template v-if="authStore.hasPermission('library.settings') || authStore.isAdmin">
-      <!-- Separator -->
       <div class="sidebar-sep" />
-
-      <!-- Configuration -->
+      <template v-if="authStore.hasPermission('library.settings') || authStore.isAdmin">
       <nav class="sidebar-nav sidebar-nav-bottom">
         <!-- Configuration toggle -->
         <button :class="['nav-item', 'nav-item-btn', { 'nav-item-active': isSettingsActive }]" @click="settingsOpen = !settingsOpen">
@@ -592,6 +640,25 @@ function fmtRelative(iso) {
         </template>
       </nav>
       </template>
+      <!-- Compte (bureau) : en bas du menu, comme Notion ou Linear. Sur mobile, le menu est un
+           tiroir masqué : l'avatar reste dans la barre du haut (voir isMobile). -->
+      <div v-if="!isMobile" :class="['sidebar-account', { 'sidebar-account-collapsed': !showLabels }]">
+        <DropdownMenu v-model:open="showAccountMenu" :modal="false">
+          <DropdownMenuTrigger as-child>
+            <button title="Mon compte" aria-label="Mon compte" :class="['sidebar-account-btn', { 'sidebar-account-btn-open': showAccountMenu }]">
+              <UserAvatar :size="28" />
+              <span v-if="showLabels" class="sidebar-account-name">{{ authStore.username }}</span>
+              <SvgIcon v-if="showLabels" name="chevron-up" class="nav-chevron" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="start" class="min-w-[220px]">
+            <DropdownMenuItem @select="openAccountPage">Mon compte</DropdownMenuItem>
+            <DropdownMenuItem @select="openChangePassword">Changer le mot de passe</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem @select="logoutFromMenu">Se déconnecter</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </aside>
 
     <!-- ── Main area ── -->
@@ -682,10 +749,9 @@ function fmtRelative(iso) {
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <span class="topbar-divider" />
-
-          <!-- Menu "Mon compte" -->
-          <DropdownMenu v-model:open="showAccountMenu" :modal="false">
+          <!-- Menu "Mon compte" : mobile seulement (sur bureau, en bas du menu de gauche). -->
+          <span v-if="isMobile" class="topbar-divider" />
+          <DropdownMenu v-if="isMobile" v-model:open="showAccountMenu" :modal="false">
             <DropdownMenuTrigger as-child>
               <button title="Mon compte" aria-label="Mon compte" class="btn btn-ghost topbar-account-trigger" :class="{ 'topbar-scan-btn-active': showAccountMenu }">
                 <UserAvatar :size="32" />
@@ -804,12 +870,12 @@ function fmtRelative(iso) {
 .sidebar-nav {
   display: flex;
   flex-direction: column;
-  padding: 8px 0;
-  gap: 2px;
+  padding: 6px 0;
+  gap: 1px;
 }
 .sidebar-nav-bottom {
   margin-top: auto;
-  padding-bottom: 12px;
+  padding-bottom: 6px;
   border-top: 1px solid var(--border);
   padding-top: 8px;
 }
@@ -820,11 +886,13 @@ function fmtRelative(iso) {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
+  /* Entrée compacte (~36 px) en pastille arrondie, en retrait des bords du menu. */
+  padding: 7px 10px;
+  margin: 0 8px;
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--text);
-  border-radius: 0;
+  border-radius: 6px;
   cursor: pointer;
   text-decoration: none;
   transition: background-color 0.12s;
@@ -833,16 +901,16 @@ function fmtRelative(iso) {
   border: none;
   background: none;
   font-family: var(--font);
-  width: 100%;
+  width: calc(100% - 16px);
   text-align: left;
 }
 .nav-item:hover { background: var(--sidebar-hover); text-decoration: none; }
-/* Liseret signalant la page active, en plus du fond teinté — repère net même en mode
-   replié (icônes seules, sans libellé ni fond très contrasté). */
+/* Page active : pastille teintée, texte et icône vermillon. */
 .nav-item-active {
   background: var(--sidebar-active) !important; color: var(--vermilion);
-  box-shadow: inset 3px 0 0 var(--vermilion);
 }
+/* Menu réduit (icônes seules) : pastille carrée centrée sur l'icône. */
+.sidebar-collapsed:not(.sidebar-mobile-open) .nav-item { justify-content: center; padding: 7px 0; }
 .nav-item-active .nav-icon { color: var(--vermilion); }
 .nav-item-btn { color: var(--muted); }
 
@@ -855,7 +923,7 @@ function fmtRelative(iso) {
 
 /* Section Favoris : miniature de couverture à la place de l'icône (même largeur de colonne
    que .nav-icon, pour que les libellés restent alignés avec le reste du menu). */
-.fav-nav-item { padding-top: 6px; padding-bottom: 6px; }
+.fav-nav-item { padding-top: 4px; padding-bottom: 4px; }
 .fav-nav-thumb {
   width: 21px; height: 29px; flex-shrink: 0;
   object-fit: cover; display: block;
@@ -864,36 +932,80 @@ function fmtRelative(iso) {
   box-shadow: 0 0 0 1px var(--border);
 }
 .fav-nav-dragging { opacity: 0.4; }
-.fav-nav-more { padding-top: 6px; padding-bottom: 6px; padding-left: 45px; font-size: 0.78rem; }
+.fav-nav-more { padding-top: 5px; padding-bottom: 5px; padding-left: 41px; font-size: 0.78rem; color: var(--muted); }
 
 /* Titres de section du menu : discrets, alignés sur les icônes des entrées (même marge
    gauche que .nav-item). */
 .nav-section-title {
-  padding: 14px 14px 4px;
+  padding: 14px 18px 4px;
   font-size: 0.66rem; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.08em;
   color: var(--muted);
   white-space: nowrap; overflow: hidden;
 }
 .nav-section-title:first-child { padding-top: 6px; }
+/* Titre repliable (Favoris, Listes, Outils) : bouton sans fond, chevron visible au survol
+   (et toujours quand la section est repliée, pour qu'on la retrouve). */
+.nav-section-head { display: flex; align-items: center; padding-right: 8px; }
+.nav-section-toggle {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 4px;
+  background: none; border: none; cursor: pointer;
+  font-family: var(--font); text-align: left;
+}
+.nav-section-toggle:hover { color: var(--text); }
+.nav-section-chevron { width: 10px; height: 10px; font-size: 10px; opacity: 0; transition: opacity 0.12s, transform 0.15s; }
+.nav-section-head:hover .nav-section-chevron,
+.nav-section-toggle:focus-visible .nav-section-chevron,
+.nav-section-chevron-folded { opacity: 1; }
+.nav-section-chevron-folded { transform: rotate(-90deg); }
+.nav-section-add { margin-top: 10px; }
+
+/* Bouton « Importer » sous le logo. */
+.sidebar-cta { padding: 12px 8px 2px; flex-shrink: 0; }
+.sidebar-import-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  height: 34px; border-radius: 6px;
+  background: var(--vermilion); color: #fff;
+  font-size: 0.82rem; font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s;
+}
+.sidebar-import-btn:hover { background: var(--vermilion-dark); color: #fff; text-decoration: none; }
+.sidebar-import-btn-active { box-shadow: 0 0 0 2px var(--sidebar-bg), 0 0 0 3.5px var(--vermilion); }
+.sidebar-import-icon { font-size: 16px; }
+
+/* Compte en bas du menu (bureau). */
+.sidebar-account { border-top: 1px solid var(--border); padding: 6px 8px; flex-shrink: 0; }
+.sidebar-account-btn {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; padding: 5px 6px;
+  border: none; border-radius: 6px; background: none; cursor: pointer;
+  font-family: var(--font); color: var(--text);
+  transition: background-color 0.12s;
+}
+.sidebar-account-btn:hover, .sidebar-account-btn-open { background: var(--sidebar-hover); }
+.sidebar-account-name { flex: 1; min-width: 0; text-align: left; font-size: 0.84rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sidebar-account-collapsed .sidebar-account-btn { justify-content: center; padding: 4px 0; }
 
 /* Compteur (Séries/Albums/Auteurs/Albums manquants) — rendu discret (fond neutre à
    mi-chemin entre --light, presque invisible, et --border, trop marqué), jamais affiché
    menu replié (showLabels) pour ne pas surcharger les icônes seules. */
 .nav-count {
   flex-shrink: 0;
-  font-family: var(--font-mono); font-size: 0.62rem; font-weight: 600;
-  color: var(--muted);
-  background: color-mix(in srgb, var(--light), var(--border));
+  font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500;
+  color: var(--muted); opacity: 0.75;
   border-radius: var(--radius-sm);
   padding: 0 5px;
   line-height: 1.5;
 }
-.nav-item-active .nav-count { color: var(--vermilion); background: var(--vermilion-light); }
+.nav-item-active .nav-count { color: var(--vermilion); opacity: 1; }
+/* Compteur qui appelle une action (Albums manquants) : seul en couleur avec les alertes. */
+.nav-count-accent { color: var(--vermilion); background: var(--vermilion-light); opacity: 1; font-weight: 600; }
 /* Signal d'activité suspecte (Historique) — rouge plutôt que le gris neutre des autres
    compteurs, volontairement : ce n'est pas une simple quantité, c'est une alerte. */
-.nav-count-alert, .nav-item-active .nav-count-alert { color: var(--danger); background: var(--danger-bg-light); }
-.nav-sub-item { padding-left: 24px; font-size: 0.82rem; color: var(--muted); }
+.nav-count-alert, .nav-item-active .nav-count-alert { color: var(--danger); background: var(--danger-bg-light); opacity: 1; font-weight: 600; }
+.nav-sub-item { padding-left: 20px; font-size: 0.82rem; color: var(--muted); }
 .nav-sub-item-collapsed { padding-left: 14px; justify-content: center; }
 .nav-sub-item:hover { color: var(--text); }
 .nav-sub-item.nav-item-active { color: var(--vermilion); }
@@ -1082,6 +1194,11 @@ function fmtRelative(iso) {
 /* Glisser-déposer : la ligne en cours de déplacement s'estompe, un peu de feedback visuel
    sans effet de transition qui gênerait le suivi du curseur pendant le drag. */
 .smart-list-row-dragging { opacity: 0.4; }
+/* Listes en section (menu déplié) : entrées de premier niveau, sans l'arborescence. */
+.smart-list-row-section::before, .smart-list-row-section::after { display: none; }
+.smart-list-row .nav-item { width: auto; margin-right: 0; }
+.smart-list-row-section .nav-inline-menu-wrap { margin-right: 8px; }
+.nav-icon-list { font-size: 16px; color: var(--muted); }
 
 
 /* Flyout "Smart list" en mode sidebar réduite — même chrome que les autres popovers de

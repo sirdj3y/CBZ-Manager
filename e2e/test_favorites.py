@@ -50,6 +50,9 @@ def test_favoris(page):
         link.click()
         page.wait_for_url("**/series/*")
         page.locator(".fav-btn-hero.fav-btn-on").wait_for()
+        # Une seule entrée surlignée : la série favorite, pas aussi « Séries ».
+        assert sidebar.locator(".nav-item-active").count() == 1
+        assert "nav-item-active" in (link.get_attribute("class") or "")
         tome = page.locator(".tome-card").first
         tome.hover()
         tome.locator("[data-testid=favorite-btn]").click()

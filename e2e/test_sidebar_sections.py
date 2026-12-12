@@ -1,28 +1,62 @@
-"""Menu de gauche : sections titrées (issue #26)."""
-from helpers import goto
+"""Menu de gauche : sections titrées (#26), puis remaniement (#28) — section Listes, sections
+repliables mémorisées, bouton Importer, entrées compactes en pastille, compteurs discrets,
+compte en bas du menu."""
+from helpers import goto, menu, in_viewport
+
+
+def _titles(page):
+    names = [t.strip().upper() for t in page.locator(".sidebar .nav-section-title").all_inner_texts()]
+    # « Favoris » n'apparaît qu'avec au moins un favori (voir test_favorites.py).
+    return [n for n in names if n != "FAVORIS"]
 
 
 def test_sections_du_menu(page):
     page.set_viewport_size({"width": 1280, "height": 900})
     goto(page, "/")
-    titles = page.locator(".sidebar .nav-section-title")
-    # « Favoris » n'apparaît qu'avec au moins un favori (voir test_favorites.py).
-    names = [t.strip().upper() for t in titles.all_inner_texts()]
-    assert [n for n in names if n != "FAVORIS"] == ["BIBLIOTHÈQUE", "OUTILS"]
-    page.locator(".sidebar").screenshot(path="e2e/artifacts/sidebar-sections.png")
+    page.evaluate("localStorage.removeItem('cmw-sidebar-folded')")
+    page.reload()
+    page.locator(".topbar").wait_for()
+    sidebar = page.locator(".sidebar")
+    assert _titles(page) == ["BIBLIOTHÈQUE", "LISTES", "OUTILS"]
+    sidebar.screenshot(path="e2e/artifacts/sidebar-sections.png")
 
-    # Ordre : Bibliothèque avant Accueil, Outils juste avant Albums manquants.
-    order = page.evaluate("""() => [...document.querySelectorAll('.sidebar-nav > *')]
-        .map(e => e.classList.contains('nav-section-title') ? '#' + e.textContent.trim() : (e.textContent || '').trim())
-        .filter(Boolean)""")
-    assert order[0] == "#Bibliothèque" and order[1].startswith("Accueil")
-    i = order.index("#Outils")
-    assert order[i + 1].startswith("Albums manquants")
+    # Importer : bouton sous le logo, plus une entrée d'Outils.
+    assert sidebar.locator("[data-testid=sidebar-import]").count() == 1
+    assert sidebar.locator(".nav-item", has_text="Importer").count() == 0
 
-    # Menu réduit : pas de texte, un fin séparateur à la place du titre Outils.
+    # Entrées compactes en pastille, sans liseret.
+    item = sidebar.locator(".nav-item", has_text="Accueil")
+    box = item.bounding_box()
+    assert box["height"] <= 38
+    style = item.evaluate("e => [getComputedStyle(e).borderRadius, getComputedStyle(e).boxShadow]")
+    assert style[0] != "0px" and style[1] == "none"
+
+    # Section repliable, état mémorisé après rechargement.
+    stats = sidebar.locator(".nav-item", has_text="Statistiques")
+    assert stats.count() == 1
+    sidebar.locator(".nav-section-toggle", has_text="Outils").click()
+    assert stats.count() == 0
+    page.reload()
+    page.locator(".topbar").wait_for()
+    assert sidebar.locator(".nav-item", has_text="Statistiques").count() == 0
+    sidebar.locator(".nav-section-toggle", has_text="Outils").click()
+    sidebar.locator(".nav-item", has_text="Statistiques").wait_for()
+
+    # Compte en bas du menu, plus dans la barre du haut.
+    assert page.locator(".topbar button[aria-label='Mon compte']").count() == 0
+    sidebar.locator("button[aria-label='Mon compte']").click()
+    assert in_viewport(menu(page))
+    assert menu(page).get_by_text("Se déconnecter").count() == 1
+    page.keyboard.press("Escape")
+
+    # Menu réduit : pas de texte, des séparateurs, l'icône des listes ouvre un popover.
     page.locator(".topbar-toggle").click()
     page.locator(".sidebar.sidebar-collapsed").wait_for()
-    assert titles.count() == 0
-    assert page.locator(".sidebar-nav .nav-divider").count() >= 1
+    assert page.locator(".sidebar .nav-section-title").count() == 0
+    assert page.locator(".sidebar-nav .nav-divider").count() >= 2
+    sidebar.locator(".smart-lists-toggle").click()
+    assert in_viewport(page.locator(".smart-lists-flyout"))
+    page.keyboard.press("Escape")
+    sidebar.screenshot(path="e2e/artifacts/sidebar-reduit.png")
     page.locator(".topbar-toggle").click()  # remet le menu déplié pour les autres tests
     page.locator(".sidebar:not(.sidebar-collapsed)").wait_for()
