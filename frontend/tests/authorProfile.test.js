@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildAuthorProfile, splitNames, authorPath } from '../src/utils/authorProfile'
+import { authorNameKey } from '../src/utils/authorProfile'
 
 const tomes = [
   { id: 1, series_id: 10, series_name: 'Astérix', writer: 'René Goscinny', penciller: 'Albert Uderzo', year: '1961', user_is_read: true },
@@ -36,5 +37,13 @@ describe('authorProfile', () => {
     expect(p.albumCount).toBe(0)
     expect(p.years).toBeNull()
     expect(p.name).toBe('Personne')
+  })
+})
+
+describe('authorNameKey', () => {
+  it('ignore casse, accents et espaces comme le serveur', () => {
+    expect(authorNameKey('  Gérard   CALVI ')).toBe('gerard calvi')
+    expect(authorNameKey('Hergé')).toBe(authorNameKey('herge'))
+    expect(authorNameKey('')).toBe('')
   })
 })

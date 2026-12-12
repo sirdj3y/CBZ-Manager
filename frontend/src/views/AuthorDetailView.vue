@@ -1,23 +1,23 @@
 <script setup>
 // Fiche auteur (issue #31) : construite à partir des albums de la bibliothèque (rôles,
 // séries, lectures, années, collaborateurs), plus photo, dates et biographie récupérées en
-// ligne (Wikipédia, issue #32 ; Bedetheque ensuite, issue #33). Initiales sans photo.
+// ligne (Wikipédia, issue #32 ; Bedetheque ensuite, issue #33) ou saisies à la main
+// (« Éditer la fiche », issue #34). Initiales sans photo.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '../components/layout/AppLayout.vue'
 import SkeletonCards from '../components/ui/SkeletonCards.vue'
 import SvgIcon from '../components/SvgIcon.vue'
 import AppDialog from '../components/ui/AppDialog.vue'
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-} from '@/components/shadcn/dropdown-menu'
+import Hint from '../components/ui/Hint.vue'
 import { useTomesStore } from '../stores/tomes'
 import { useLibraryStore } from '../stores/library'
 import { useAuthStore } from '../stores/auth'
 import { useNotificationStore } from '../stores/notifications'
 import { authorsApi } from '../api/authors'
+import { useAuthorPhotosStore } from '../stores/authorPhotos'
 import { buildAuthorProfile, authorPath } from '../utils/authorProfile'
-import { lifeYears, lifeDetails } from '../utils/authorDates'
+import { lifeYears, ageAt, formatPartialDate } from '../utils/authorDates'
 import { truncateForReadMore } from '../utils/text'
 
 const route = useRoute()
@@ -62,19 +62,44 @@ watch(requestedName, loadOnline)
 const found = computed(() => online.value?.status === 'found')
 const photoUrl = computed(() => (found.value && !photoBroken.value ? online.value.photo_url : null))
 const years = computed(() => (found.value ? lifeYears(online.value) : ''))
-const details = computed(() => (found.value ? lifeDetails(online.value) : []))
 const bioShort = computed(() => truncateForReadMore(online.value?.bio || '', 420))
 const bioTruncated = computed(() => bioShort.value !== (online.value?.bio || ''))
-const sourceLabel = computed(() => (online.value?.source === 'bedetheque' ? 'Bedetheque' : 'Wikipédia'))
 
-const menuOpen = ref(false)
+// Cartes d'info, comme sur une série : naissance, décès ou âge, nationalité, fiche externe.
+const fem = computed(() => (online.value?.gender === 'f' ? 'e' : ''))
+const cards = computed(() => {
+  const o = found.value ? online.value : null
+  if (!o) return null
+  const age = ageAt(o.birth_date, o.death_date || null)
+  const out = [{ label: `Né${fem.value}`, value: formatPartialDate(o.birth_date) || '—', sub: o.birth_place || '' }]
+  if (o.death_date) out.push({ label: `Mort${fem.value}`, value: formatPartialDate(o.death_date), sub: age !== null ? `à ${age} ans` : '' })
+  else out.push({ label: 'Âge', value: age !== null ? `${age} ans` : '—', sub: '' })
+  out.push({ label: 'Nationalité', value: o.country || '—', sub: '' })
+  return out
+})
+const externalLinks = computed(() => {
+  const o = online.value
+  if (!o) return []
+  const links = []
+  if (o.source_url) links.push({ label: 'Wikipédia', url: o.source_url })
+  if (o.bedetheque_url) links.push({ label: 'Bedetheque.com', url: o.bedetheque_url })
+  return links
+})
+const canRefresh = computed(() => canEdit.value && (!online.value?.locked || !!online.value?.source_url))
+
+const photos = useAuthorPhotosStore()
+function applyOnline(data) {
+  online.value = data
+  photoBroken.value = false
+  photos.setPhoto(profile.value.name, data.status === 'found' ? data.photo_url : null)
+}
+
 const refreshing = ref(false)
 async function refreshOnline() {
   refreshing.value = true
   try {
     const { data } = await authorsApi.refresh(profile.value.name)
-    online.value = data
-    photoBroken.value = false
+    applyOnline(data)
     notif.success(data.status === 'found' ? 'Fiche actualisée' : 'Aucune fiche trouvée en ligne')
   } catch (e) {
     notif.error(e.response?.data?.detail || "Impossible d'actualiser la fiche")
@@ -83,25 +108,48 @@ async function refreshOnline() {
   }
 }
 
-const sourceDialog = ref(false)
-const sourceUrl = ref('')
-const savingSource = ref(false)
-function openSourceDialog() {
-  sourceUrl.value = online.value?.source === 'wikipedia' ? (online.value.source_url || '') : ''
-  sourceDialog.value = true
+// ── Éditer la fiche (issue #34) ──
+const FORM_FIELDS = ['bio', 'native_name', 'birth_date', 'death_date', 'birth_place', 'country', 'photo_link',
+  'bedetheque_url', 'description', 'gender', 'wikidata_id', 'photo_credit', 'photo_source_url']
+const editOpen = ref(false)
+const form = ref({})
+const saving = ref(false)
+const importing = ref(false)
+const previewBroken = ref(false)
+function openEdit() {
+  const o = online.value?.status === 'found' ? online.value : {}
+  form.value = Object.fromEntries(FORM_FIELDS.map(k => [k, o[k] || '']))
+  form.value.wikipedia_url = o.source === 'wikipedia' ? (o.source_url || '') : ''
+  previewBroken.value = false
+  editOpen.value = true
 }
-async function saveSource(url) {
-  savingSource.value = true
+watch(() => form.value.photo_link, () => { previewBroken.value = false })
+async function importWikipedia() {
+  importing.value = true
   try {
-    const { data } = await authorsApi.setSource(profile.value.name, url)
-    online.value = data
-    photoBroken.value = false
-    sourceDialog.value = false
-    notif.success(url ? 'Fiche mise à jour' : 'Fiche retirée pour cet auteur')
+    const { data } = await authorsApi.preview(profile.value.name, form.value.wikipedia_url.trim())
+    for (const k of FORM_FIELDS) {
+      if (k !== 'bedetheque_url' && data[k]) form.value[k] = data[k]
+    }
+    if (data.source_url) form.value.wikipedia_url = data.source_url
+    notif.success('Fiche remplie depuis Wikipédia : vérifie puis enregistre')
   } catch (e) {
-    notif.error(e.response?.data?.detail || 'Impossible de charger cette page')
+    notif.error(e.response?.data?.detail || 'Impossible de lire cette page')
   } finally {
-    savingSource.value = false
+    importing.value = false
+  }
+}
+async function saveEdit() {
+  saving.value = true
+  try {
+    const { data } = await authorsApi.edit({ name: profile.value.name, ...form.value })
+    applyOnline(data)
+    editOpen.value = false
+    notif.success('Fiche enregistrée')
+  } catch (e) {
+    notif.error(e.response?.data?.detail || "Impossible d'enregistrer la fiche")
+  } finally {
+    saving.value = false
   }
 }
 
@@ -169,62 +217,116 @@ function openAlbums() {
                 <span>{{ yearsLabel }}</span>
               </template>
             </p>
-            <div class="author-actions">
-              <button v-if="profile.albumCount" class="btn btn-secondary btn-sm" @click="openAlbums">
-                Voir ses albums
+            <div v-if="profile.albumCount" class="author-actions">
+              <button v-if="canEdit" class="hero-btn hero-btn-primary" @click="openEdit">
+                <SvgIcon name="edit" class="btn-icon-svg" /> Éditer
               </button>
-              <DropdownMenu v-if="canEdit && profile.albumCount" v-model:open="menuOpen" :modal="false">
-                <DropdownMenuTrigger as-child>
-                  <button class="btn btn-secondary btn-sm author-more-btn" title="Fiche en ligne" aria-label="Fiche en ligne">
-                    <SvgIcon name="more-vertical" style="font-size:14px" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" class="min-w-[220px]">
-                  <DropdownMenuItem :disabled="refreshing" @select="refreshOnline">{{ refreshing ? 'Actualisation…' : 'Actualiser la fiche' }}</DropdownMenuItem>
-                  <DropdownMenuItem @select="openSourceDialog">Corriger la source…</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <Hint label="Voir ses albums">
+                <button class="hero-btn hero-btn-outline hero-btn-icon" @click="openAlbums">
+                  <SvgIcon name="comic" style="font-size:15px" />
+                </button>
+              </Hint>
+              <Hint v-if="canRefresh" label="Actualiser depuis Wikipédia">
+                <button class="hero-btn hero-btn-outline hero-btn-icon" :disabled="refreshing" @click="refreshOnline">
+                  <SvgIcon name="refresh" style="font-size:15px" :class="{ 'author-spin': refreshing }" />
+                </button>
+              </Hint>
             </div>
           </div>
         </header>
 
-        <!-- Biographie (fiche en ligne) -->
+        <!-- Biographie et cartes d'info (fiche en ligne ou saisie à la main) -->
         <section v-if="profile.albumCount && onlineLoading" class="author-bio" aria-busy="true">
           <div class="sk sk-line" /><div class="sk sk-line" /><div class="sk sk-line sk-line-short" />
         </section>
-        <section v-else-if="found && (online.bio || details.length)" class="author-bio" data-testid="author-bio">
-          <p v-if="details.length" class="author-details">{{ details.join(' · ') }}</p>
-          <p v-if="online.bio" class="author-bio-text">
-            {{ bioExpanded ? online.bio : bioShort }}
-            <button v-if="bioTruncated" class="author-readmore" @click="bioExpanded = !bioExpanded">{{ bioExpanded ? 'Réduire' : 'Lire la suite' }}</button>
-          </p>
-          <p class="author-credits">
-            <a v-if="online.source_url" :href="online.source_url" target="_blank" rel="noopener">Source : {{ sourceLabel }}</a>
-            <template v-if="online.photo_credit && photoUrl">
-              <span class="author-dot">·</span>
-              <a v-if="online.photo_source_url" :href="online.photo_source_url" target="_blank" rel="noopener">Photo : {{ online.photo_credit }}</a>
-              <span v-else>Photo : {{ online.photo_credit }}</span>
-            </template>
-          </p>
-        </section>
+        <template v-else-if="found">
+          <section v-if="online.bio" class="author-bio" data-testid="author-bio">
+            <p class="author-bio-text">
+              {{ bioExpanded ? online.bio : bioShort }}
+              <button v-if="bioTruncated" class="author-readmore" @click="bioExpanded = !bioExpanded">{{ bioExpanded ? 'Réduire' : 'Lire la suite' }}</button>
+            </p>
+          </section>
+          <section class="info-cards" data-testid="author-cards">
+            <div v-for="c in cards" :key="c.label" class="info-card">
+              <div class="info-card-label">{{ c.label }}</div>
+              <div class="info-card-value">{{ c.value }}</div>
+              <div v-if="c.sub" class="info-card-sub">{{ c.sub }}</div>
+            </div>
+            <div class="info-card">
+              <div class="info-card-label">Fiche externe</div>
+              <div class="info-card-value info-card-links">
+                <a v-for="l in externalLinks" :key="l.url" :href="l.url" target="_blank" rel="noopener">{{ l.label }} ↗</a>
+                <template v-if="!externalLinks.length">—</template>
+              </div>
+            </div>
+          </section>
+        </template>
         <p v-else-if="profile.albumCount && online?.status === 'unavailable'" class="author-online-hint">
           Wikipédia ne répond pas pour le moment : la fiche sera cherchée à la prochaine visite.
         </p>
         <p v-else-if="profile.albumCount && online?.status === 'not_found' && canEdit" class="author-online-hint">
           Aucune fiche trouvée en ligne.
-          <button class="author-readmore" @click="openSourceDialog">Indiquer une page Wikipédia</button>
+          <button class="author-readmore" @click="openEdit">Éditer la fiche</button>
         </p>
 
-        <AppDialog v-if="sourceDialog" title="Source de la fiche" @close="sourceDialog = false">
-          <form class="author-source-box" @submit.prevent="saveSource(sourceUrl.trim())">
-            <p class="author-source-title">Source de la fiche</p>
-            <p class="author-source-desc">Adresse de la page Wikipédia de {{ profile.name }}, si celle trouvée n'est pas la bonne.</p>
-            <label class="form-label" for="author-source-url">Page Wikipédia</label>
-            <input id="author-source-url" v-model="sourceUrl" class="form-control" type="url" placeholder="https://fr.wikipedia.org/wiki/…" autofocus />
-            <div class="author-source-btns">
-              <button type="button" class="btn btn-ghost btn-sm author-source-none" :disabled="savingSource" @click="saveSource('')">Aucune fiche</button>
-              <button type="button" class="btn btn-ghost btn-sm" @click="sourceDialog = false">Annuler</button>
-              <button type="submit" class="btn btn-primary btn-sm" :disabled="savingSource || !sourceUrl.trim()">{{ savingSource ? 'Chargement…' : 'Enregistrer' }}</button>
+        <AppDialog v-if="editOpen" title="Éditer la fiche" :close-on-outside-click="false" @close="editOpen = false">
+          <form class="author-edit-box" data-testid="author-edit" @submit.prevent="saveEdit">
+            <p class="author-edit-title">Éditer la fiche de {{ profile.name }}</p>
+
+            <label class="form-label" for="ae-wikipedia">Page Wikipédia</label>
+            <div class="author-edit-row">
+              <input id="ae-wikipedia" v-model="form.wikipedia_url" class="form-control" type="url" placeholder="https://fr.wikipedia.org/wiki/…" />
+              <button type="button" class="btn btn-secondary btn-sm" :disabled="importing || !form.wikipedia_url.trim()" @click="importWikipedia">{{ importing ? 'Lecture…' : 'Importer' }}</button>
+            </div>
+            <p class="author-edit-help">Importer remplit les champs ci-dessous depuis cette page.</p>
+
+            <label class="form-label" for="ae-bedetheque">Page Bedetheque</label>
+            <input id="ae-bedetheque" v-model="form.bedetheque_url" class="form-control" type="url" placeholder="https://www.bedetheque.com/auteur-…" />
+
+            <label class="form-label" for="ae-photo">Lien de la photo</label>
+            <div class="author-edit-row">
+              <input id="ae-photo" v-model="form.photo_link" class="form-control" type="url" placeholder="https://…/photo.jpg" />
+              <img v-if="form.photo_link && !previewBroken" :src="form.photo_link" alt="" class="author-edit-preview" @error="previewBroken = true" />
+            </div>
+
+            <label class="form-label" for="ae-bio">Biographie</label>
+            <textarea id="ae-bio" v-model="form.bio" class="form-control author-edit-bio" rows="6" />
+
+            <div class="author-edit-grid">
+              <div>
+                <label class="form-label" for="ae-birth">Naissance</label>
+                <input id="ae-birth" v-model="form.birth_date" class="form-control" placeholder="AAAA-MM-JJ" />
+              </div>
+              <div>
+                <label class="form-label" for="ae-place">Lieu de naissance</label>
+                <input id="ae-place" v-model="form.birth_place" class="form-control" />
+              </div>
+              <div>
+                <label class="form-label" for="ae-death">Décès</label>
+                <input id="ae-death" v-model="form.death_date" class="form-control" placeholder="AAAA-MM-JJ" />
+              </div>
+              <div>
+                <label class="form-label" for="ae-country">Nationalité</label>
+                <input id="ae-country" v-model="form.country" class="form-control" />
+              </div>
+              <div>
+                <label class="form-label" for="ae-native">Nom d'origine</label>
+                <input id="ae-native" v-model="form.native_name" class="form-control" />
+              </div>
+              <div>
+                <label class="form-label" for="ae-gender">Accord</label>
+                <select id="ae-gender" v-model="form.gender" class="form-control">
+                  <option value="">Non précisé</option>
+                  <option value="m">Né, mort</option>
+                  <option value="f">Née, morte</option>
+                </select>
+              </div>
+            </div>
+            <p class="author-edit-help">Dates : année seule, année et mois, ou date complète. Une fiche éditée n'est plus remplacée par une recherche automatique.</p>
+
+            <div class="author-edit-btns">
+              <button type="button" class="btn btn-ghost btn-sm" @click="editOpen = false">Annuler</button>
+              <button type="submit" class="btn btn-primary btn-sm" :disabled="saving">{{ saving ? 'Enregistrement…' : 'Enregistrer' }}</button>
             </div>
           </form>
         </AppDialog>
@@ -293,31 +395,68 @@ function openAlbums() {
 .author-role { font-size: 0.9rem; font-weight: 600; color: var(--vermilion); }
 .author-stats { display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 0.82rem; color: var(--muted); }
 .author-dot { opacity: 0.6; }
-.author-actions { display: flex; gap: 6px; margin-top: 8px; }
-.author-more-btn { padding-left: 8px; padding-right: 8px; }
+.author-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+/* Boutons du hero : même style que SeriesDetailView.vue (.hero-btn). */
+.hero-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 6px 12px;
+  font-family: var(--font); font-size: 0.78rem; font-weight: 500; line-height: 1;
+  text-transform: uppercase;
+  border-radius: var(--radius-sm);
+  cursor: pointer; border: 1px solid transparent;
+  transition: background 0.15s, border-color 0.15s;
+}
+.hero-btn:disabled { opacity: 0.6; cursor: default; }
+.hero-btn-primary { background: var(--vermilion); color: #fff; }
+.hero-btn-primary:hover { background: var(--vermilion-dark); }
+.hero-btn-outline { background: var(--surface); color: var(--text); border-color: var(--border); }
+.hero-btn-outline:hover { background: var(--light); }
+.hero-btn-icon { padding: 6px 8px; }
+.author-spin { animation: author-spin 0.9s linear infinite; }
+@keyframes author-spin { to { transform: rotate(360deg); } }
 .author-photo { object-fit: cover; object-position: center 20%; background: var(--light); box-shadow: 0 0 0 1px var(--border); }
 .author-native { font-family: var(--font); text-transform: none; font-size: 1rem; color: var(--muted); margin-left: 8px; }
 .author-life { font-size: 0.85rem; color: var(--text); display: flex; gap: 6px; flex-wrap: wrap; }
 
-.author-bio { max-width: 760px; margin: -8px 0 28px; display: flex; flex-direction: column; gap: 8px; }
+.author-bio { max-width: 760px; margin: -8px 0 20px; display: flex; flex-direction: column; gap: 8px; }
 .author-bio .sk-line { height: 12px; }
-.author-details { font-size: 0.84rem; color: var(--muted); }
 .author-bio-text { font-size: 0.9rem; line-height: 1.6; color: var(--text); }
 .author-readmore { background: none; border: none; padding: 0; cursor: pointer; font: inherit; font-size: 0.84rem; font-weight: 600; color: var(--vermilion); margin-left: 4px; }
 .author-readmore:hover { text-decoration: underline; }
-.author-credits { font-size: 0.74rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 6px; }
-.author-credits a { color: var(--muted); }
-.author-credits a:hover { color: var(--text); }
 .author-online-hint { font-size: 0.84rem; color: var(--muted); margin: -8px 0 24px; }
 
-.author-source-box {
-  background: var(--surface-raised); border-radius: var(--radius); box-shadow: var(--shadow-lg);
-  padding: 24px; width: min(480px, calc(100vw - 32px));
+/* Cartes d'info : même rendu que SeriesDetailView.vue. */
+.info-cards {
+  display: flex; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-sm); margin-bottom: 28px;
 }
-.author-source-title { font-size: 1rem; font-weight: 700; margin-bottom: 6px; }
-.author-source-desc { font-size: 0.84rem; color: var(--muted); margin-bottom: 14px; }
-.author-source-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
-.author-source-none { margin-right: auto; }
+.info-card { flex: 1; min-width: 160px; position: relative; padding: 14px 18px; }
+.info-card:not(:last-child)::after {
+  content: '';
+  position: absolute; top: 12px; bottom: 12px; right: 0;
+  width: 1px; background: var(--border);
+}
+.info-card-label { font: 600 0.68rem var(--font); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin-bottom: 5px; }
+.info-card-value { font: 700 0.9375rem var(--font); color: var(--text); }
+.info-card-sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+.info-card-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+
+.author-edit-box {
+  background: var(--surface-raised); border-radius: var(--radius); box-shadow: var(--shadow-lg);
+  padding: 24px; width: min(620px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.author-edit-box .form-label { margin-top: 8px; }
+.author-edit-title { font-size: 1rem; font-weight: 700; margin-bottom: 4px; }
+.author-edit-row { display: flex; align-items: center; gap: 8px; }
+.author-edit-row .form-control { flex: 1; min-width: 0; }
+.author-edit-preview { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0; box-shadow: 0 0 0 1px var(--border); }
+.author-edit-bio { resize: vertical; min-height: 110px; }
+.author-edit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.author-edit-help { font-size: 0.76rem; color: var(--muted); }
+.author-edit-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
 
 .author-empty { padding: 40px 0; text-align: center; color: var(--muted); font-size: 0.9rem; }
 .author-section { margin-bottom: 28px; }
@@ -362,5 +501,6 @@ function openAlbums() {
   .author-head { flex-direction: column; align-items: flex-start; gap: 12px; }
   .author-avatar { width: 72px; height: 72px; font-size: 1.5rem; }
   .author-series-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  .author-edit-grid { grid-template-columns: 1fr; }
 }
 </style>

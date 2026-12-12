@@ -1,5 +1,6 @@
 <script setup>
 import { authorPath } from '../../utils/authorProfile'
+import { useAuthorPhotosStore } from '../../stores/authorPhotos'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ListboxFilter } from 'reka-ui'
@@ -31,7 +32,9 @@ const MAX_PER_GROUP = 6
 // Chargement paresseux — les séries/auteurs sont déjà chargés dès l'ouverture de l'app
 // (AppLayout::onMounted), mais les albums (tomesStore) ne le sont que sur la page Livres :
 // évite de payer ce coût pour tout le monde tant que la recherche globale n'a jamais servi.
+const photos = useAuthorPhotosStore()
 onMounted(() => {
+  photos.ensure()
   if (!library.series.length) library.fetchSeries()
   if (!library.authors.authors.length) library.fetchAuthors()
   if (!tomesStore.tomes.length) tomesStore.fetchAllTomes()
@@ -195,8 +198,14 @@ function select(entry) {
               class="group gap-3 py-2 pr-2"
               @select="select(entry)"
             >
+              <img
+                v-if="entry.kind === 'author' && photos.photoFor(entry.item.name)"
+                :src="photos.photoFor(entry.item.name)" alt="" loading="lazy"
+                class="size-10 shrink-0 rounded-sm object-cover object-[center_20%]"
+                data-testid="search-author-photo"
+              />
               <span
-                v-if="entry.kind === 'author'"
+                v-else-if="entry.kind === 'author'"
                 class="flex size-10 shrink-0 items-center justify-center rounded-sm text-sm font-bold text-white"
                 :style="{ background: avatarColor(entry.item.name) }"
               >{{ entry.item.name.charAt(0).toUpperCase() }}</span>

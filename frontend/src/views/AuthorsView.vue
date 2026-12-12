@@ -7,9 +7,13 @@ import { useLibraryStore } from '../stores/library'
 import { libraryApi } from '../api/library'
 import { useNotificationStore } from '../stores/notifications'
 import { authorPath } from '../utils/authorProfile'
+import { useAuthorPhotosStore } from '../stores/authorPhotos'
 
 const router = useRouter()
 const library = useLibraryStore()
+// Photos des fiches auteur (issue #34), à côté du nom.
+const photos = useAuthorPhotosStore()
+onMounted(() => photos.ensure())
 const notif = useNotificationStore()
 
 const activeTab = ref('authors')
@@ -282,7 +286,15 @@ function goToLibrary(name) {
               class="author-row"
               @click="goToLibrary(author.name)"
             >
-              <td class="author-name">{{ author.name }}</td>
+              <td class="author-name">
+                <span class="author-cell">
+                  <template v-if="activeTab !== 'publishers'">
+                    <img v-if="photos.photoFor(author.name)" :src="photos.photoFor(author.name)" alt="" class="author-thumb" loading="lazy" data-testid="author-thumb" />
+                    <span v-else class="author-thumb author-thumb-initial" aria-hidden="true">{{ author.name.charAt(0).toUpperCase() }}</span>
+                  </template>
+                  <span>{{ author.name }}</span>
+                </span>
+              </td>
               <td class="author-count">{{ author.series }}</td>
               <td class="author-count">{{ author.tomes }}</td>
             </tr>
@@ -480,6 +492,17 @@ function goToLibrary(name) {
 .author-name {
   font-weight: 500;
   color: var(--vermilion);
+}
+.author-cell { display: inline-flex; align-items: center; gap: 10px; }
+.author-thumb {
+  width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
+  object-fit: cover; object-position: center 20%;
+  background: var(--light); box-shadow: 0 0 0 1px var(--border);
+}
+.author-thumb-initial {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--vermilion-light); color: var(--vermilion); box-shadow: none;
+  font-family: var(--font-display); font-size: 0.9rem;
 }
 
 .author-count {

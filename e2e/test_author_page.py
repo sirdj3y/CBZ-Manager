@@ -88,18 +88,43 @@ def test_fiche_auteur_en_ligne(page):
         assert "1955 – 2024" in page.locator("[data-testid=author-years]").inner_text()
         assert "鳥山 明" in page.locator(".author-name").inner_text()
         bio_box = page.locator("[data-testid=author-bio]")
-        assert "Né le 5 avril 1955 à Kiyosu (Japon) · Mort le 1er mars 2024, à 68 ans" in bio_box.inner_text()
-        assert "Source : Wikipédia" in bio_box.inner_text() and "Photo : Photographe" in bio_box.inner_text()
+        cards = page.locator("[data-testid=author-cards]").inner_text()
+        for txt in ("5 avril 1955", "Kiyosu", "1er mars 2024", "à 68 ans", "Japon", "Wikipédia ↗"):
+            assert txt in cards, (txt, cards)
+        # Plus de crédits Wikimédia affichés (issue #34).
+        assert "Source :" not in page.locator(".author-main").inner_text()
+        assert "Photo :" not in page.locator(".author-main").inner_text()
+        # Boutons comme sur une série : « Éditer » + icônes.
+        assert page.get_by_role("button", name="Voir ses albums").is_visible()
+        assert page.get_by_role("button", name="Actualiser depuis Wikipédia").is_visible()
         short = len(bio_box.locator(".author-bio-text").inner_text())
         bio_box.get_by_role("button", name="Lire la suite").click()
         assert len(bio_box.locator(".author-bio-text").inner_text()) > short
         page.locator(".author-main").screenshot(path="e2e/artifacts/fiche-auteur-en-ligne.png")
 
-        # « Corriger la source » → « Aucune fiche » : la biographie disparaît.
-        page.get_by_role("button", name="Fiche en ligne").click()
-        page.get_by_role("menuitem", name="Corriger la source…").click()
-        page.get_by_role("button", name="Aucune fiche").click()
-        page.get_by_text("Aucune fiche trouvée en ligne.").wait_for()
+        # Photo sur la page Auteurs et dans la recherche.
+        goto(page, "/authors")
+        page.locator("tr.author-row", has_text="Akira Toriyama").locator("[data-testid=author-thumb]").wait_for()
+        page.keyboard.press("Control+k")
+        page.keyboard.type("toriyama")
+        page.locator("[data-testid=search-author-photo]").first.wait_for()
+        page.keyboard.press("Escape")
+
+        # « Éditer la fiche » : biographie, lien Bedetheque, photo retirée.
+        goto(page, "/authors/Akira%20Toriyama")
+        page.get_by_role("button", name="Éditer").click()
+        box = page.locator("[data-testid=author-edit]")
+        box.wait_for()
+        assert box.locator("#ae-wikipedia").input_value() == "https://fr.wikipedia.org/wiki/Akira_Toriyama"
+        assert box.locator("#ae-birth").input_value() == "1955-04-05"
+        box.locator("#ae-bio").fill("Biographie écrite à la main.")
+        box.locator("#ae-bedetheque").fill("https://www.bedetheque.com/auteur-5837-BD-Toriyama-Akira.html")
+        box.locator("#ae-photo").fill("")
+        page.wait_for_timeout(500)
+        page.screenshot(path="e2e/artifacts/fiche-auteur-edition.png")
+        box.get_by_role("button", name="Enregistrer").click()
+        page.get_by_text("Biographie écrite à la main.").wait_for()
+        assert "Bedetheque.com ↗" in page.locator("[data-testid=author-cards]").inner_text()
         assert page.locator("[data-testid=author-photo]").count() == 0
     finally:
         _set_credits(page, tome["id"], "", "")

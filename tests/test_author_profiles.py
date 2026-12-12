@@ -136,8 +136,9 @@ def test_photo_refusee_fiche_gardee(scanned, wiki, monkeypatch):
 
     monkeypatch.setattr(http_client.WIKIMEDIA, "transport", httpx.MockTransport(handler))
     _credit(scanned, "Akira Toriyama", 0)
-    r = scanned.put("/api/authors/profile/source", json={"name": "Akira Toriyama", "url": "https://fr.wikipedia.org/wiki/Akira_Toriyama"})
+    r = scanned.post("/api/authors/profile/refresh", json={"name": "Akira Toriyama"})
     assert r.json()["status"] == "found" and r.json()["photo_url"] is None and r.json()["bio"]
+    assert r.json()["photo_link"] == "https://upload.wikimedia.org/thumb.jpg"  # « Actualiser » réessaiera
 
 
 def test_auteur_inconnu(scanned, wiki):
@@ -157,22 +158,71 @@ def test_panne_rien_enregistre(scanned, wiki):
     assert scanned.post("/api/authors/profile/refresh", json={"name": "Jean Panne"}).status_code == 503
 
 
-def test_corriger_la_source(scanned, wiki):
+@pytest.fixture
+def images(monkeypatch):
+    calls = []
+
+    def handler(req):
+        calls.append(str(req.url))
+        if str(req.url) == "https://images.example.com/photo.jpg":
+            return httpx.Response(200, content=_jpeg())
+        if str(req.url) == "https://images.example.com/page.html":
+            return httpx.Response(200, content=b"<html></html>")
+        return httpx.Response(503)
+
+    monkeypatch.setattr(http_client.IMAGES, "transport", httpx.MockTransport(handler))
+    monkeypatch.setattr(http_client.IMAGES, "min_interval", 0)
+    monkeypatch.setattr(http_client.IMAGES, "backoff", 0.01)
+    return calls
+
+
+def test_editer_la_fiche(scanned, wiki, images):
     _credit(scanned, "Toriyama", 2)
-    r = scanned.put("/api/authors/profile/source", json={"name": "Toriyama", "url": "https://example.com/x"})
-    assert r.status_code == 400
-    r = scanned.put("/api/authors/profile/source", json={"name": "Toriyama", "url": "https://fr.wikipedia.org/wiki/Akira_Toriyama"})
-    assert r.json()["status"] == "found" and r.json()["locked"] is True
-    r = scanned.put("/api/authors/profile/source", json={"name": "Toriyama", "url": ""})
+    # Import Wikipédia : pré-remplit le formulaire sans rien enregistrer ni télécharger la photo.
+    r = scanned.post("/api/authors/profile/preview", json={"name": "Toriyama", "url": "https://fr.wikipedia.org/wiki/Akira_Toriyama"})
+    assert r.status_code == 200, r.text
+    pre = r.json()
+    assert pre["birth_date"] == "1955-04-05" and pre["photo_link"] == "https://upload.wikimedia.org/thumb.jpg"
+    assert not any(c.startswith("https://upload.wikimedia.org/thumb.jpg") for c in wiki.calls)
+    assert scanned.post("/api/authors/profile/preview", json={"name": "Toriyama", "url": "https://example.com/x"}).status_code == 400
+
+    base = {"name": "Toriyama", "bio": "Bio écrite à la main.", "birth_date": "1955-04-05", "country": "Japon",
+            "wikipedia_url": "https://fr.wikipedia.org/wiki/Akira_Toriyama",
+            "bedetheque_url": "https://www.bedetheque.com/auteur-5837-BD-Toriyama-Akira.html",
+            "photo_link": "https://images.example.com/photo.jpg"}
+    assert scanned.put("/api/authors/profile", json={**base, "birth_date": "5 avril"}).status_code == 400
+    assert scanned.put("/api/authors/profile", json={**base, "bedetheque_url": "https://example.com/a"}).status_code == 400
+    assert scanned.put("/api/authors/profile", json={**base, "photo_link": "https://images.example.com/page.html"}).status_code == 400
+    # Site de l'image muet : 503, rien d'enregistré.
+    assert scanned.put("/api/authors/profile", json={**base, "photo_link": "https://images.example.com/down.jpg"}).status_code == 503
+    assert not any(x["name_key"] == "toriyama" for x in scanned.get("/api/authors/photos").json())
+
+    r = scanned.put("/api/authors/profile", json=base)
+    assert r.status_code == 200, r.text
+    p = r.json()
+    assert p["status"] == "found" and p["locked"] and p["bio"] == "Bio écrite à la main."
+    assert p["source_url"] == base["wikipedia_url"] and p["bedetheque_url"] == base["bedetheque_url"]
+    assert scanned.get(p["photo_url"]).status_code == 200
+    photos = scanned.get("/api/authors/photos").json()
+    assert {"name_key": "toriyama", "photo_url": p["photo_url"]} in photos
+
+    # Même lien : la photo n'est pas retéléchargée.
+    n = len(images)
+    assert scanned.put("/api/authors/profile", json={**base, "bio": "Autre"}).json()["photo_url"] == p["photo_url"]
+    assert len(images) == n
+
+    # Tout vidé = « aucune fiche » ; « Actualiser » ne cherche plus rien.
+    r = scanned.put("/api/authors/profile", json={"name": "Toriyama"})
     assert r.json()["status"] == "not_found" and r.json()["photo_url"] is None
+    assert not any(x["name_key"] == "toriyama" for x in scanned.get("/api/authors/photos").json())
     wiki.calls.clear()
     assert scanned.post("/api/authors/profile/refresh", json={"name": "Toriyama"}).json()["status"] == "not_found"
-    assert wiki.calls == []  # « aucune fiche » choisi à la main : jamais remplacé
+    assert wiki.calls == []
 
 
 def test_fusion_transfere_la_fiche(scanned, wiki):
     _credit(scanned, "A. Toriyama", 3)
-    assert scanned.put("/api/authors/profile/source", json={"name": "A. Toriyama", "url": "https://fr.wikipedia.org/wiki/Akira_Toriyama"}).status_code == 200
+    assert scanned.put("/api/authors/profile", json={"name": "A. Toriyama", "bio": "x"}).status_code == 200
     r = scanned.post("/api/library/authors/merge", json={"kind": "author", "sources": ["A. Toriyama"], "target": "Akira T."})
     assert r.status_code == 200, r.text
     wiki.calls.clear()

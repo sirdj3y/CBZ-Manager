@@ -7,6 +7,12 @@ export function splitNames(field) {
   return (field || '').split(',').map(s => s.trim()).filter(Boolean)
 }
 
+// Même clé que le serveur (services/author_profiles.py::name_key) : casse, accents et
+// espaces ignorés. Sert à retrouver la photo d'un auteur (page Auteurs, recherche).
+export function authorNameKey(name) {
+  return (name || '').normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase().split(/\s+/).filter(Boolean).join(' ')
+}
+
 export function authorPath(name) {
   return `/authors/${encodeURIComponent(name)}`
 }

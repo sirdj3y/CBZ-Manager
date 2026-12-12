@@ -24,7 +24,7 @@ from urllib.parse import quote, unquote, urlparse
 from PIL import Image
 
 from ..config import settings
-from .http_client import WIKIMEDIA, ServiceError
+from .http_client import IMAGES, WIKIMEDIA, ServiceError
 
 PHOTO_DIR = Path(settings.COVER_CACHE_DIR).parent / "author_photos"
 PHOTO_MAX = 500
@@ -208,8 +208,8 @@ def _strip_html(s: str | None) -> str:
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", s or "")).split())
 
 
-async def fetch_photo(summary: dict) -> tuple[bytes, str, str] | None:
-    """(octets JPEG, crédit, page du fichier) de la photo de l'article, ou None."""
+async def fetch_photo_info(summary: dict) -> tuple[str, str, str] | None:
+    """(adresse de l'image réduite, crédit, page du fichier) de la photo de l'article, ou None."""
     src = (summary.get("originalimage") or summary.get("thumbnail") or {}).get("source")
     filename = _commons_filename(src)
     if not filename:
@@ -228,14 +228,29 @@ async def fetch_photo(summary: dict) -> tuple[bytes, str, str] | None:
     license_name = _strip_html((meta.get("LicenseShortName") or {}).get("value"))
     credit = ", ".join(p for p in (artist, license_name) if p) + " · Wikimedia Commons"
     img_url = info.get("thumburl") or info.get("url")
-    try:
-        resp = await WIKIMEDIA.get(img_url)
-        jpeg = _to_jpeg(resp.content)
-    except (ServiceError, OSError):
-        # Le serveur d'images limite parfois les requêtes automatiques : fiche gardée sans
-        # photo, « Actualiser » réessaiera.
+    if not img_url:
         return None
-    return jpeg, credit.strip(" ,·"), info.get("descriptionurl") or ""
+    return img_url, credit.strip(" ,·"), info.get("descriptionurl") or ""
+
+
+PHOTO_MAX_BYTES = 15 * 1024 * 1024
+
+
+async def download_photo(link: str) -> bytes:
+    """Télécharge l'image à cette adresse et la réduit en JPEG (500 px). ValueError si
+    l'adresse ou l'image ne conviennent pas ; ServiceError si le site ne répond pas."""
+    parsed = urlparse((link or "").strip())
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("Adresse d'image invalide")
+    host = parsed.hostname or ""
+    client = WIKIMEDIA if host.endswith(("wikimedia.org", "wikipedia.org")) else IMAGES
+    resp = await client.get(link.strip())
+    if len(resp.content) > PHOTO_MAX_BYTES:
+        raise ValueError("Image trop lourde")
+    try:
+        return _to_jpeg(resp.content)
+    except OSError:
+        raise ValueError("Ce lien ne mène pas à une image")
 
 
 def _to_jpeg(content: bytes) -> bytes:
@@ -252,9 +267,10 @@ def photo_path(profile_id: int) -> Path:
     return PHOTO_DIR / f"{profile_id}.jpg"
 
 
-async def lookup(name: str, url: str | None = None) -> dict:
+async def lookup(name: str, url: str | None = None, with_photo: bool = True) -> dict:
     """Fiche complète pour ce nom (ou cet article précis). Champs de AuthorProfile, plus
-    `photo` (octets JPEG ou None). {"status": "not_found"} si rien de fiable.
+    `photo` (octets JPEG ou None ; pas téléchargée si with_photo=False, seul `photo_link`
+    est rempli). {"status": "not_found"} si rien de fiable.
     Lève ServiceError si Wikimédia ne répond pas (rien ne doit alors être enregistré)."""
     if url:
         host, title = parse_wikipedia_url(url)
@@ -276,11 +292,18 @@ async def lookup(name: str, url: str | None = None) -> dict:
         "wikidata_id": summary.get("wikibase_item"),
         "birth_date": None, "death_date": None, "birth_place": None, "country": None,
         "native_name": None, "gender": None,
-        "photo": None, "photo_credit": None, "photo_source_url": None,
+        "photo": None, "photo_link": None, "photo_credit": None, "photo_source_url": None,
     }
     if out["wikidata_id"]:
         out.update(await fetch_wikidata(out["wikidata_id"]))
-    photo = await fetch_photo(summary)
-    if photo:
-        out["photo"], out["photo_credit"], out["photo_source_url"] = photo
+    info = await fetch_photo_info(summary)
+    if info:
+        out["photo_link"], out["photo_credit"], out["photo_source_url"] = info
+        if with_photo:
+            try:
+                out["photo"] = await download_photo(info[0])
+            except (ServiceError, ValueError):
+                # Le serveur d'images limite parfois les requêtes automatiques : fiche gardée
+                # sans photo, « Actualiser » réessaiera.
+                pass
     return out

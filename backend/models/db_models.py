@@ -464,8 +464,8 @@ class AuthorProfile(Base):
     services/author_profiles.py. Les auteurs n'existent que comme noms dans les métadonnées
     (Metadata.Writer/Penciller) : la fiche est rattachée au nom normalisé (name_key, casse et
     accents ignorés), sans clé étrangère. status : "found" (fiche trouvée) ou "not_found"
-    (cherchée, rien de fiable). locked : source choisie à la main (« Corriger »), jamais
-    remplacée par une recherche automatique."""
+    (cherchée, rien de fiable). locked : fiche éditée à la main (issue #34), jamais
+    remplacée par une recherche automatique ; « Actualiser » ne relit que son lien Wikipédia."""
     __tablename__ = "author_profiles"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -485,6 +485,8 @@ class AuthorProfile(Base):
     country: Mapped[str | None] = mapped_column(String, nullable=True)
     native_name: Mapped[str | None] = mapped_column(String, nullable=True)
     gender: Mapped[str | None] = mapped_column(String, nullable=True)  # "f" | "m"
+    # Adresse de l'image d'où vient la photo (Commons ou lien saisi à la main, issue #34).
+    photo_link: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Photo copiée sous COVER_CACHE_DIR/../author_photos/{id}.jpg ; compteur = cache-busting
     # (0 = pas de photo), même principe que Series.hero_*_version.
     photo_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

@@ -118,3 +118,5 @@ GOOGLE_BOOKS = ThrottledClient("Google Books", min_interval=0.2, timeout=15.0)
 # Wikimédia (Wikipédia, Wikidata, Commons) — fiches auteur. API publiques, une seule file
 # pour les trois domaines : 0,5 s entre deux requêtes reste très en deçà de leurs limites.
 WIKIMEDIA = ThrottledClient("Wikipédia", min_interval=0.5, timeout=15.0, extra_headers={"Accept": "application/json"})
+# Photo d'auteur depuis un lien saisi à la main (issue #34) : n'importe quel site.
+IMAGES = ThrottledClient("Site de l'image", min_interval=0.5, timeout=15.0, max_attempts=2)
