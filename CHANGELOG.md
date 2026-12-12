@@ -2,6 +2,22 @@
 
 ---
 
+## v1.28.0 — 2026-12-12 — Chargements plus doux, grandes listes fluides
+
+### Améliorations
+
+- **Squelettes de chargement** : pendant un chargement, les pages affichent des cartes grisées à la forme du contenu attendu au lieu d'un simple « Chargement… » : Séries, Albums, accueil, fiches série et album, Auteurs. Le bandeau de l'accueil a sa propre silhouette, sombre comme lui. « Bibliothèque vide » ne s'affiche plus une fraction de seconde avant l'arrivée des données.
+- **Albums et Séries fluides sur les grandes bibliothèques** : les cartes s'affichent par lots au fil du défilement au lieu de toutes d'un coup. Tri, filtres, compteur et sélection portent toujours sur toute la liste, et la grille garde sa longueur au retour depuis une fiche.
+- **Bandeaux épurés** : la trame de points a été retirée des bandeaux de l'accueil et des fiches série et album.
+- **3 nouveaux avatars** proposés dans Mon compte.
+
+### Corrections
+
+- **Accueil : la page descendait à l'arrivée du bandeau** : sa place est désormais réservée jusqu'à son chargement.
+- **Avatars préréglés** : au-delà de 10, les nouveaux avatars n'étaient pas proposés. La liste suit désormais les fichiers présents.
+
+---
+
 ## v1.27.5 — 2026-10-05 — Accueil et import Bedetheque
 
 ### Améliorations
