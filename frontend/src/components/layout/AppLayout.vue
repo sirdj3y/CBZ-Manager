@@ -73,12 +73,6 @@ function toggleSection(key) {
 }
 const isFolded = (key) => showLabels.value && foldedSections.value.has(key)
 
-// Le compte est en bas du menu sur bureau, dans la barre du haut sur mobile (menu en tiroir).
-const mobileQuery = window.matchMedia('(max-width: 768px)')
-const isMobile = ref(mobileQuery.matches)
-const onMobileChange = (e) => { isMobile.value = e.matches }
-onMounted(() => mobileQuery.addEventListener('change', onMobileChange))
-onUnmounted(() => mobileQuery.removeEventListener('change', onMobileChange))
 const appVersion = __APP_VERSION__
 // Préprod uniquement : date du build affichée discrètement sous la version, pour savoir si la
 // dernière mise à jour poussée sur develop est bien arrivée (voir utils/buildInfo.js).
@@ -631,25 +625,6 @@ function fmtRelative(iso) {
         </template>
       </nav>
       </template>
-      <!-- Compte (bureau) : en bas du menu, comme Notion ou Linear. Sur mobile, le menu est un
-           tiroir masqué : l'avatar reste dans la barre du haut (voir isMobile). -->
-      <div v-if="!isMobile" :class="['sidebar-account', { 'sidebar-account-collapsed': !showLabels }]">
-        <DropdownMenu v-model:open="showAccountMenu" :modal="false">
-          <DropdownMenuTrigger as-child>
-            <button title="Mon compte" aria-label="Mon compte" :class="['sidebar-account-btn', { 'sidebar-account-btn-open': showAccountMenu }]">
-              <UserAvatar :size="28" />
-              <span v-if="showLabels" class="sidebar-account-name">{{ authStore.username }}</span>
-              <SvgIcon v-if="showLabels" name="chevron-up" class="nav-chevron" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start" class="min-w-[220px]">
-            <DropdownMenuItem @select="openAccountPage">Mon compte</DropdownMenuItem>
-            <DropdownMenuItem @select="openChangePassword">Changer le mot de passe</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem @select="logoutFromMenu">Se déconnecter</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
     </aside>
 
     <!-- ── Main area ── -->
@@ -753,9 +728,10 @@ function fmtRelative(iso) {
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <!-- Menu "Mon compte" : mobile seulement (sur bureau, en bas du menu de gauche). -->
-          <span v-if="isMobile" class="topbar-divider" />
-          <DropdownMenu v-if="isMobile" v-model:open="showAccountMenu" :modal="false">
+          <span class="topbar-divider" />
+
+          <!-- Menu "Mon compte" -->
+          <DropdownMenu v-model:open="showAccountMenu" :modal="false">
             <DropdownMenuTrigger as-child>
               <button title="Mon compte" aria-label="Mon compte" class="btn btn-ghost topbar-account-trigger" :class="{ 'topbar-scan-btn-active': showAccountMenu }">
                 <UserAvatar :size="32" />
@@ -893,8 +869,8 @@ function fmtRelative(iso) {
   /* Entrée en pastille arrondie (~40 px), en retrait des bords du menu. */
   padding: 9px 10px;
   margin: 0 8px;
-  font-size: 0.9375rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
   color: var(--text);
   border-radius: 6px;
   cursor: pointer;
@@ -911,7 +887,7 @@ function fmtRelative(iso) {
 .nav-item:hover { background: var(--sidebar-hover); text-decoration: none; }
 /* Page active : pastille teintée, texte et icône vermillon. */
 .nav-item-active {
-  background: var(--sidebar-active) !important; color: var(--vermilion);
+  background: var(--sidebar-active) !important; color: var(--vermilion); font-weight: 500;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vermilion) 40%, transparent);
 }
 /* Menu réduit (icônes seules) : pastille carrée centrée sur l'icône. */
@@ -968,18 +944,6 @@ function fmtRelative(iso) {
 /* Trait pleine largeur entre les blocs du menu (navigation, Favoris, Listes, Outils). */
 .nav-block-sep { height: 1px; background: var(--border); margin: 10px 0 8px; flex-shrink: 0; }
 
-/* Compte en bas du menu (bureau). */
-.sidebar-account { border-top: 1px solid var(--border); padding: 6px 8px; flex-shrink: 0; }
-.sidebar-account-btn {
-  display: flex; align-items: center; gap: 10px;
-  width: 100%; padding: 5px 6px;
-  border: none; border-radius: 6px; background: none; cursor: pointer;
-  font-family: var(--font); color: var(--text);
-  transition: background-color 0.12s;
-}
-.sidebar-account-btn:hover, .sidebar-account-btn-open { background: var(--sidebar-hover); }
-.sidebar-account-name { flex: 1; min-width: 0; text-align: left; font-size: 0.84rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sidebar-account-collapsed .sidebar-account-btn { justify-content: center; padding: 4px 0; }
 
 /* Compteur (Séries/Albums/Auteurs/Albums manquants) — rendu discret (fond neutre à
    mi-chemin entre --light, presque invisible, et --border, trop marqué), jamais affiché

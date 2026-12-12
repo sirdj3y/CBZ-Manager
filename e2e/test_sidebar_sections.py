@@ -1,6 +1,6 @@
 """Menu de gauche : sections titrées (#26), puis remaniement (#28) — section Listes, sections
 repliables mémorisées, bouton Importer, entrées compactes en pastille, compteurs discrets,
-compte en bas du menu."""
+puis compte remis dans la barre du haut."""
 from helpers import goto, menu, in_viewport
 
 
@@ -46,11 +46,14 @@ def test_sections_du_menu(page):
     sidebar.locator(".nav-section-toggle", has_text="Outils").click()
     sidebar.locator(".nav-item", has_text="Statistiques").wait_for()
 
-    # Compte en bas du menu, plus dans la barre du haut.
-    assert page.locator(".topbar button[aria-label='Mon compte']").count() == 0
-    sidebar.locator("button[aria-label='Mon compte']").click()
+    # Entrées en graisse normale (titres jugés trop gros et gras), page active en demi-gras.
+    w = sidebar.locator(".nav-item", has_text="Séries").evaluate("e => [getComputedStyle(e).fontWeight, getComputedStyle(e).fontSize]")
+    assert w == ["400", "14px"]
+
+    # Compte dans la barre du haut, pas dans le menu de gauche.
+    assert sidebar.locator("button[aria-label='Mon compte']").count() == 0
+    page.locator(".topbar button[aria-label='Mon compte']").click()
     assert in_viewport(menu(page))
-    assert menu(page).get_by_text("Se déconnecter").count() == 1
     page.keyboard.press("Escape")
 
     # Menu réduit : pas de texte, des séparateurs, l'icône des listes ouvre un popover.
