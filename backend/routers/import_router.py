@@ -169,6 +169,8 @@ async def upload_file(
         tome = await _process_file(dest_file, lib, db)
         if tome:
             tome_id = tome.id
+            from ..services import author_sync
+            author_sync.request()  # nouvel auteur possible (issue #35)
             _remember_import(str(dest_file), current_user.id)
             if is_oneshot:
                 tome.is_oneshot = True
@@ -234,6 +236,8 @@ async def lookup_tomes(body: LookupIn, db: AsyncSession = Depends(get_db), curre
                 await db.commit()
                 if tome:
                     found[path_str] = tome.id
+                    from ..services import author_sync
+                    author_sync.request()  # nouvel auteur possible (issue #35)
                     # `path_str` n'était pas dans `by_resolved` juste au-dessus : ce fichier
                     # n'était donc pas déjà indexé avant cet appel, l'attribution de propriété
                     # ne peut viser qu'un fichier réellement nouveau pour cette requête.

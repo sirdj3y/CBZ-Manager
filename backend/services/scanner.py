@@ -260,6 +260,10 @@ async def scan_library(
         )
         await db.commit()
 
+        # Nouveaux auteurs possibles : fiches récupérées en tâche de fond (issue #35).
+        from . import author_sync
+        author_sync.request()
+
     except Exception as e:
         await db.execute(
             update(ScanJob)

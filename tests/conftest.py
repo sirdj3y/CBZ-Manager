@@ -23,6 +23,7 @@ os.environ.update(
     DB_PATH=str(DATA / "cbzmanager.db"),
     COVER_CACHE_DIR=str(DATA / "covers"),
     DEV_MODE="false",
+    AUTHOR_AUTO_FETCH="false",
 )
 
 import pytest  # noqa: E402

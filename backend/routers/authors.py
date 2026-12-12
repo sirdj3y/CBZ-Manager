@@ -21,8 +21,7 @@ from ..services.http_client import ServiceError
 
 router = APIRouter(prefix="/api/authors", tags=["authors"])
 
-_FIELDS = ("source", "source_url", "wikidata_id", "description", "bio", "birth_date", "death_date",
-           "birth_place", "country", "native_name", "gender", "photo_link", "photo_credit", "photo_source_url")
+_FIELDS = svc.PROFILE_FIELDS
 
 
 class AuthorProfileOut(BaseModel):
@@ -111,30 +110,7 @@ async def _get(db: AsyncSession, name: str) -> AuthorProfile | None:
 
 
 async def _apply(db: AsyncSession, name: str, data: dict, *, locked: bool | None = None) -> AuthorProfile:
-    p = await _get(db, name)
-    if p is None:
-        p = AuthorProfile(name_key=svc.name_key(name), name=name.strip(), photo_version=0, locked=False)
-        db.add(p)
-        await db.flush()
-    p.name = name.strip()
-    p.status = data.get("status", "not_found")
-    for f in _FIELDS:
-        setattr(p, f, data.get(f))
-    photo = data.get("photo")
-    path = svc.photo_path(p.id)
-    if photo:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(photo)
-        p.photo_version = (p.photo_version or 0) + 1
-    else:
-        path.unlink(missing_ok=True)
-        p.photo_version = 0
-    if locked is not None:
-        p.locked = locked
-    p.fetched_at = utcnow()
-    await db.commit()
-    await db.refresh(p)
-    return p
+    return await svc.save_lookup(db, name, data, locked=locked)
 
 
 @router.get("/profile", response_model=AuthorProfileOut, dependencies=[Depends(require_permission("library.read"))])

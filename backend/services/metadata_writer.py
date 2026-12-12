@@ -93,3 +93,7 @@ async def write_metadata(filepath: str, fields: dict) -> None:
     métadonnées, sous peine de lire/écraser un état obsolète de l'un ou l'autre."""
     async with get_file_lock(filepath):
         await asyncio.to_thread(_write_sync, filepath, fields)
+    if fields.get("Writer") or fields.get("Penciller"):
+        # Nouvel auteur possible : fiche récupérée en tâche de fond (issue #35).
+        from . import author_sync
+        author_sync.request()

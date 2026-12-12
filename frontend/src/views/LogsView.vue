@@ -28,6 +28,7 @@ const ACTION_LABELS = {
   delete_tome: 'Suppression album',
   rename: 'Renommage',
   edit_metadata: 'Métadonnées',
+  author_profiles: 'Fiches auteur',
   import: 'Import',
   reset_db: 'Réinitialisation DB',
   login: 'Connexion',

@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     # Fiches auteur : recherche en ligne (Wikipédia) à la première consultation. Désactivée par
     # les tests e2e, qui ne doivent dépendre d'aucun service extérieur.
     AUTHOR_ONLINE_LOOKUP: bool = True
+    # Récupération en tâche de fond des fiches manquantes (démarrage, scan, nouvel auteur —
+    # services/author_sync.py). Désactivée par les tests unitaires (aucun appel réseau réel).
+    AUTHOR_AUTO_FETCH: bool = True
     # Adresse publique de l'app (ex. https://cbz.example.com), réglable dans Paramètres :
     # les passkeys sont liées à ce nom de domaine (voir services/passkeys.py). Vide = passkeys
     # désactivées.

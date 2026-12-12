@@ -30,6 +30,10 @@ async def lifespan(app: FastAPI):
         await smart_lists_service.seed_default_smart_lists(db)
         await cleanup_stale_scan_jobs(db)
 
+    # Fiches auteur manquantes (issue #35) : premier passage après le démarrage.
+    from .services import author_sync
+    author_sync.request()
+
     mismatch = check_media_identity()
     if mismatch:
         print(

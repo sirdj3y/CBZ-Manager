@@ -228,3 +228,40 @@ def test_fusion_transfere_la_fiche(scanned, wiki):
     wiki.calls.clear()
     assert scanned.get("/api/authors/profile", params={"name": "Akira T."}).json()["status"] == "found"
     assert wiki.calls == []
+
+
+def test_recuperation_en_tache_de_fond(scanned, wiki, monkeypatch):
+    """Fiches manquantes récupérées d'un coup (démarrage, scan, nouvel auteur — issue #35)."""
+    import asyncio
+
+    from backend.services import author_sync
+
+    _credit(scanned, "Akira Toriyama, Auteur Sansfiche", 1)
+    # Seuls les auteurs sans fiche sont cherchés.
+    names = asyncio.run(_missing())
+    assert "Auteur Sansfiche" in names
+    stats = asyncio.run(author_sync.fetch_missing())
+    assert stats["stopped"] is False and stats["found"] + stats["not_found"] >= 1
+    assert asyncio.run(_missing()) == []
+    p = scanned.get("/api/authors/profile", params={"name": "Auteur Sansfiche"}).json()
+    assert p["status"] == "not_found"
+    logs = scanned.get("/api/logs").json()
+    assert any(l["action"] == "author_profiles" for l in (logs.get("items", logs) if isinstance(logs, dict) else logs))
+
+    # Wikimédia en panne : arrêt, rien d'enregistré, reprise au prochain passage.
+    _credit(scanned, "Autre Nouveau", 1)
+    wiki.down = True
+    stats = asyncio.run(author_sync.fetch_missing())
+    assert stats["stopped"] is True
+    assert asyncio.run(_missing()) == ["Autre Nouveau"]
+
+    # Désactivée dans les tests : request() ne programme rien.
+    author_sync.request(0)
+    assert author_sync._timer is None
+
+
+async def _missing():
+    from backend.database import AsyncSessionLocal
+    from backend.services import author_sync
+    async with AsyncSessionLocal() as db:
+        return await author_sync.missing_authors(db)

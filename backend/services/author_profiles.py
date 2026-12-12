@@ -23,6 +23,7 @@ from urllib.parse import quote, unquote, urlparse
 
 from PIL import Image
 
+from ..clock import utcnow
 from ..config import settings
 from .http_client import IMAGES, WIKIMEDIA, ServiceError
 
@@ -307,3 +308,38 @@ async def lookup(name: str, url: str | None = None, with_photo: bool = True) -> 
                 # sans photo, « Actualiser » réessaiera.
                 pass
     return out
+
+
+PROFILE_FIELDS = ("source", "source_url", "wikidata_id", "description", "bio", "birth_date", "death_date",
+                  "birth_place", "country", "native_name", "gender", "photo_link", "photo_credit", "photo_source_url")
+
+
+async def save_lookup(db, name: str, data: dict, *, locked: bool | None = None):
+    """Enregistre le résultat de lookup() pour ce nom (crée la fiche au besoin)."""
+    from sqlalchemy import select
+
+    from ..models.db_models import AuthorProfile
+    p = (await db.execute(select(AuthorProfile).where(AuthorProfile.name_key == name_key(name)))).scalar_one_or_none()
+    if p is None:
+        p = AuthorProfile(name_key=name_key(name), name=name.strip(), photo_version=0, locked=False)
+        db.add(p)
+        await db.flush()
+    p.name = name.strip()
+    p.status = data.get("status", "not_found")
+    for f in PROFILE_FIELDS:
+        setattr(p, f, data.get(f))
+    photo = data.get("photo")
+    path = photo_path(p.id)
+    if photo:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(photo)
+        p.photo_version = (p.photo_version or 0) + 1
+    else:
+        path.unlink(missing_ok=True)
+        p.photo_version = 0
+    if locked is not None:
+        p.locked = locked
+    p.fetched_at = utcnow()
+    await db.commit()
+    await db.refresh(p)
+    return p
