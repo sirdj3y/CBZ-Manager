@@ -358,7 +358,23 @@ const totalAlbums = computed(() => library.series.reduce((s, x) => s + (x.tome_c
            idée reprise d'une maquette de comparaison, plus compact/épuré. -->
       <!-- Squelettes (issue #18) : bandeau et barre de stats à leur taille finale tant que
            la bibliothèque n'est pas chargée, au lieu de zéros puis d'un saut de mise en page. -->
-      <div v-if="!featuredTome && !recentLoaded" class="sk home-sk-hero" data-testid="hero-skeleton"></div>
+      <!-- Squelette du bandeau : même silhouette que le vrai (livre à gauche sur grand écran,
+           pastille, titre, texte, deux boutons), mêmes marges et points de rupture. -->
+      <div v-if="!featuredTome && !recentLoaded" class="home-sk-hero" role="status" aria-busy="true" data-testid="hero-skeleton">
+        <span class="sk-sr">Chargement…</span>
+        <div class="sk home-sk-hero-cover" aria-hidden="true"></div>
+        <div class="home-sk-hero-inner" aria-hidden="true">
+          <div class="sk home-sk-badge"></div>
+          <div class="sk home-sk-title"></div>
+          <div class="sk home-sk-line home-sk-line-short"></div>
+          <div class="sk home-sk-line"></div>
+          <div class="sk home-sk-line home-sk-line-mid"></div>
+          <div class="home-sk-actions">
+            <div class="sk home-sk-btn"></div>
+            <div class="sk home-sk-btn home-sk-btn-alt"></div>
+          </div>
+        </div>
+      </div>
       <div v-if="!library.loaded" class="sk sk-bar home-sk-stats"></div>
       <div v-else class="home-stats-bar">
         <div class="home-stat-seg" @click="router.push('/books')">
@@ -794,7 +810,33 @@ const totalAlbums = computed(() => library.series.reduce((s, x) => s + (x.tome_c
 }
 
 /* Stats globales — 4 cards en rangée sous le hero (Albums/Séries/Auteurs/Éditeurs). */
-.home-sk-hero { min-height: 360px; border-radius: 16px; }
+.home-sk-hero {
+  /* Sombre comme le vrai bandeau (voile rgba(26,20,14) sur le fond) : pas de flash clair
+     → sombre au remplacement. */
+  background: #2a231c;
+  min-height: 360px; border-radius: 16px; box-shadow: var(--shadow-sm);
+  display: flex; align-items: center; gap: 32px;
+  padding: 0 40px 0 64px;
+}
+.home-sk-hero .sk {
+  background: linear-gradient(90deg, rgba(255,255,255,.07) 0%, rgba(255,255,255,.07) 35%, rgba(255,255,255,.16) 50%, rgba(255,255,255,.07) 65%, rgba(255,255,255,.07) 100%);
+  background-size: 300% 100%;
+}
+.home-sk-hero-cover { flex: 0 0 auto; height: 300px; aspect-ratio: 1862 / 2496; border-radius: 4px; }
+.home-sk-hero-inner { padding: 36px 40px 36px 0; width: 100%; max-width: 450px; }
+.home-sk-badge { width: 104px; height: 18px; border-radius: 999px; margin-bottom: 14px; }
+.home-sk-title { width: 75%; height: 40px; margin-bottom: 16px; }
+.home-sk-line { width: 100%; height: 12px; margin-bottom: 10px; }
+.home-sk-line-short { width: 45%; margin-bottom: 16px; }
+.home-sk-line-mid { width: 70%; margin-bottom: 24px; }
+.home-sk-actions { display: flex; gap: 10px; }
+.home-sk-btn { width: 118px; height: 34px; border-radius: var(--radius-sm); }
+.home-sk-btn-alt { width: 104px; }
+@media (max-width: 1420px) { .home-sk-hero-cover { display: none; } }
+@media (max-width: 620px) {
+  .home-sk-hero { padding: 0; gap: 0; align-items: flex-end; }
+  .home-sk-hero-inner { padding: 26px 22px 44px; max-width: none; }
+}
 .home-sk-stats { height: 86px; margin: 0; }
 .home-sk-row { overflow: hidden; }
 .home-sk-row :deep(.sk-card) { flex: 0 0 160px; }
