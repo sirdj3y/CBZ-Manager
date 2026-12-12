@@ -16,6 +16,7 @@ import { useAuthStore } from '../stores/auth'
 import { sortTitle } from '../utils/text'
 import Hint from '../components/ui/Hint.vue'
 import SkeletonCards from '../components/ui/SkeletonCards.vue'
+import { useProgressiveList } from '../utils/progressiveList'
 import AppDialog from '../components/ui/AppDialog.vue'
 
 const router = useRouter()
@@ -258,6 +259,12 @@ const filteredTomes = computed(() => {
   return sorted
 })
 
+// Rendu par lots au défilement (issue #19) : ~2000 albums en une fois ramaient sur téléphone.
+const { items: visibleTomes, hasMore: moreTomes, sentinel: tomesSentinel } = useProgressiveList(filteredTomes, {
+  key: 'books',
+  resetOn: () => [library.search, activeLetter.value, library.sortBy, library.sortDir, JSON.stringify(library.filters)],
+})
+
 const openScraperOnOpen = ref(false)
 
 function editTome(tome) {
@@ -302,7 +309,7 @@ function searchTomeMetadata(tome) {
       </div>
       <div v-else class="books-grid" :class="{ 'books-grid-select-mode': selectMode }">
         <div
-          v-for="tome in filteredTomes"
+          v-for="tome in visibleTomes"
           :key="tome.id"
           class="book-card"
           :class="{ 'book-card-hidden': tome.hidden || tome.series_hidden, 'book-card-selected': selectedIds.has(tome.id), 'menu-open': openMenuId === tome.id }"
@@ -377,6 +384,8 @@ function searchTomeMetadata(tome) {
           </div>
         </div>
       </div>
+      <!-- Sentinelle du rendu par lots (issue #19) : le lot suivant arrive quand elle approche. -->
+      <div v-if="tomesStore.loaded && moreTomes" ref="tomesSentinel" class="list-sentinel" aria-hidden="true"></div>
     </main>
 
     <!-- Metadata drawer -->

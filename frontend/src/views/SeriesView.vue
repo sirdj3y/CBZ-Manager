@@ -5,6 +5,7 @@ import AppLayout from '../components/layout/AppLayout.vue'
 import ContentToolbar from '../components/layout/ContentToolbar.vue'
 import SeriesCard from '../components/library/SeriesCard.vue'
 import SkeletonCards from '../components/ui/SkeletonCards.vue'
+import { useProgressiveList } from '../utils/progressiveList'
 import SeriesMetadataModal from '../components/metadata/SeriesMetadataModal.vue'
 import SeriesEnrichModal from '../components/metadata/SeriesEnrichModal.vue'
 import RenameModal from '../components/rename/RenameModal.vue'
@@ -115,6 +116,12 @@ const filteredSeries = computed(() => {
   return list
 })
 
+// Rendu par lots au défilement (issue #19), voir utils/progressiveList.js.
+const { items: visibleSeries, hasMore: moreSeries, sentinel: seriesSentinel } = useProgressiveList(filteredSeries, {
+  key: 'series',
+  resetOn: () => [library.search, activeLetter.value, library.sortBy, library.sortDir, JSON.stringify(library.filters)],
+})
+
 async function loadSeriesDetail(series) {
   try {
     const { data } = await libraryApi.getSeriesDetail(series.id)
@@ -215,7 +222,7 @@ async function handleToggleHidden(series) {
 
       <div v-else class="series-grid">
         <SeriesCard
-          v-for="s in filteredSeries"
+          v-for="s in visibleSeries"
           :key="s.id"
           :series="s"
           :selected="selectedIds.has(s.id)"
@@ -231,6 +238,8 @@ async function handleToggleHidden(series) {
           @toggle-select="toggleSelect"
         />
       </div>
+      <!-- Sentinelle du rendu par lots (issue #19) : le lot suivant arrive quand elle approche. -->
+      <div v-if="library.loaded && moreSeries" ref="seriesSentinel" class="list-sentinel" aria-hidden="true"></div>
     </main>
 
     <SeriesMetadataModal

@@ -338,3 +338,4 @@ select.form-control {
 .sk-bar { height: 72px; border-radius: var(--radius); margin-bottom: 16px; }
 .sk-title { height: 1rem; width: 180px; margin: 6px 0 14px; }
 .sk-tome-hero { height: 350px; border-radius: var(--radius-lg); }
+.list-sentinel { height: 1px; }
