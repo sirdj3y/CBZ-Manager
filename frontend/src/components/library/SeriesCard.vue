@@ -190,8 +190,8 @@ watch(() => props.series.cover_url, (newUrl) => {
   pointer-events: none;
 }
 .series-fan-open .series-fan { opacity: 1; box-shadow: var(--shadow-lg); }
-.series-fan-open .series-fan-left  { transform: translate(-10%, 1%) rotate(-6deg) scale(0.95); }
-.series-fan-open .series-fan-right { transform: translate(10%, 1%) rotate(6deg) scale(0.95); }
+.series-fan-open .series-fan-left  { transform: translate(-24%, -2%) rotate(-10deg) scale(0.92); }
+.series-fan-open .series-fan-right { transform: translate(24%, -2%) rotate(10deg) scale(0.92); }
 @media (prefers-reduced-motion: reduce) { .series-fan { display: none; } }
 
 .series-cover-placeholder {

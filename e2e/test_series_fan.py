@@ -21,9 +21,11 @@ def test_eventail_au_survol(page):
     page.wait_for_timeout(500)  # fin de la transition
     cover = card.locator(".series-cover").bounding_box()
     left, right = fans.nth(0).bounding_box(), fans.nth(1).bounding_box()
-    # Les deux couvertures dépassent de part et d'autre de la principale.
-    assert left["x"] < cover["x"] - 5
-    assert right["x"] + right["width"] > cover["x"] + cover["width"] + 5
+    # Les deux couvertures dépassent nettement de part et d'autre de la principale
+    # (au moins un quart de sa largeur : à 10 %, elles semblaient cachées).
+    w = cover["width"]
+    assert left["x"] < cover["x"] - 0.25 * w
+    assert right["x"] + right["width"] > cover["x"] + 1.25 * w
     page.screenshot(path="e2e/artifacts/series-fan.png")
 
     # La souris s'en va : l'éventail se referme.
