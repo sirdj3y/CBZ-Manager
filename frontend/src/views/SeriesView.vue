@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import AppLayout from '../components/layout/AppLayout.vue'
 import ContentToolbar from '../components/layout/ContentToolbar.vue'
 import SeriesCard from '../components/library/SeriesCard.vue'
+import SkeletonCards from '../components/ui/SkeletonCards.vue'
 import SeriesMetadataModal from '../components/metadata/SeriesMetadataModal.vue'
 import SeriesEnrichModal from '../components/metadata/SeriesEnrichModal.vue'
 import RenameModal from '../components/rename/RenameModal.vue'
@@ -200,9 +201,7 @@ async function handleToggleHidden(series) {
     </ContentToolbar>
 
     <main class="content-area">
-      <div v-if="library.loading" class="state-box">
-        <span class="state-pulse">Chargement…</span>
-      </div>
+      <SkeletonCards v-if="!library.loaded" class="series-grid" :count="24" />
 
       <div v-else-if="filteredSeries.length === 0 && !library.search && !activeLetter" class="state-box">
         <div class="state-icon">📚</div>

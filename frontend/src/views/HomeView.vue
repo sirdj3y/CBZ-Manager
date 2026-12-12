@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import AppLayout from '../components/layout/AppLayout.vue'
 import SeriesCard from '../components/library/SeriesCard.vue'
+import SkeletonCards from '../components/ui/SkeletonCards.vue'
 import SeriesActionsMenu from '../components/library/SeriesActionsMenu.vue'
 import SeriesMetadataModal from '../components/metadata/SeriesMetadataModal.vue'
 import SeriesEnrichModal from '../components/metadata/SeriesEnrichModal.vue'
@@ -354,7 +355,11 @@ const totalAlbums = computed(() => library.series.reduce((s, x) => s + (x.tome_c
            du slider, retiré faute de place ; ici elles ne sont plus en concurrence avec lui).
            Barre unique à séparateurs internes plutôt que 4 cartes séparées, sans icône —
            idée reprise d'une maquette de comparaison, plus compact/épuré. -->
-      <div class="home-stats-bar">
+      <!-- Squelettes (issue #18) : bandeau et barre de stats à leur taille finale tant que
+           la bibliothèque n'est pas chargée, au lieu de zéros puis d'un saut de mise en page. -->
+      <div v-if="!featuredTome && !library.loaded" class="sk home-sk-hero"></div>
+      <div v-if="!library.loaded" class="sk sk-bar home-sk-stats"></div>
+      <div v-else class="home-stats-bar">
         <div class="home-stat-seg" @click="router.push('/books')">
           <div class="home-stat-num">{{ totalAlbums }}</div>
           <div class="home-stat-label">Albums</div>
@@ -373,15 +378,20 @@ const totalAlbums = computed(() => library.series.reduce((s, x) => s + (x.tome_c
         </div>
       </div>
 
+      <section v-if="!library.loaded" class="section">
+        <div class="sk sk-title"></div>
+        <SkeletonCards class="scroll-row home-sk-row" :count="10" />
+      </section>
+
       <!-- Résultats de recherche -->
-      <div v-if="library.search.trim() && !library.filteredSeries.length" class="empty-state">
+      <div v-else-if="library.search.trim() && !library.filteredSeries.length" class="empty-state">
         <SvgIcon name="search" class="empty-icon" />
         <p class="empty-title">Aucun résultat</p>
         <p class="empty-desc">Aucune série ne correspond à « {{ library.search }} ».</p>
       </div>
 
       <!-- Empty library -->
-      <div v-else-if="!library.loading && !library.series.length" class="empty-state">
+      <div v-else-if="!library.series.length" class="empty-state">
         <div class="empty-icon">📚</div>
         <p class="empty-title">Bibliothèque vide</p>
         <p class="empty-desc">Configurez votre bibliothèque dans les paramètres puis lancez un scan.</p>
@@ -793,6 +803,12 @@ const totalAlbums = computed(() => library.series.reduce((s, x) => s + (x.tome_c
 }
 
 /* Stats globales — 4 cards en rangée sous le hero (Albums/Séries/Auteurs/Éditeurs). */
+.home-sk-hero { min-height: 360px; border-radius: 16px; }
+.home-sk-stats { height: 86px; margin: 0; }
+.home-sk-row { overflow: hidden; }
+.home-sk-row :deep(.sk-card) { flex: 0 0 160px; }
+@media (max-width: 620px) { .home-sk-hero { min-height: 220px; } }
+
 .home-stats-bar {
   display: grid; grid-template-columns: repeat(4, 1fr);
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);

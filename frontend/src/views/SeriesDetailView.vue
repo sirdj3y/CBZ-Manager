@@ -26,6 +26,7 @@ import { sortTomesByNumber } from '../utils/tomeSort'
 import { truncateForReadMore } from '../utils/text'
 import { heroVariantFor, HERO_GRADIENTS_WIDE } from '../utils/heroGradient'
 import Hint from '../components/ui/Hint.vue'
+import SkeletonCards from '../components/ui/SkeletonCards.vue'
 import AppDialog from '../components/ui/AppDialog.vue'
 
 const notif = useNotificationStore()
@@ -394,9 +395,11 @@ async function deleteSingleTome() {
 
 <template>
   <AppLayout>
-    <div v-if="loading" class="loading-state">
-      <span class="loading-pulse">Chargement…</span>
-    </div>
+    <main v-if="loading" class="detail-main">
+      <div class="sk sk-title"></div>
+      <div class="sk sk-hero"></div>
+      <SkeletonCards class="tomes-grid" :count="8" />
+    </main>
 
     <main v-else-if="series" class="detail-main">
       <!-- Breadcrumb -->

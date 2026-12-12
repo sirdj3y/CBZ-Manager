@@ -310,3 +310,31 @@ select.form-control {
 .fade-enter-from,.fade-leave-to { opacity: 0; }
 .slide-enter-active,.slide-leave-active { transition: transform 0.25s ease; }
 .slide-enter-from,.slide-leave-to { transform: translateX(100%); }
+
+/* ── Squelettes de chargement (issue #18) ───────────────────── */
+/* Blocs grisés à la forme du contenu attendu, avec un reflet qui passe. Réutilisés par
+   components/ui/SkeletonCards.vue et directement dans les pages (bandeaux, lignes). */
+.sk {
+  background: linear-gradient(90deg, var(--light) 0%, var(--light) 35%, var(--surface) 50%, var(--light) 65%, var(--light) 100%);
+  background-size: 300% 100%;
+  animation: sk-shimmer 1.4s ease-in-out infinite;
+  border-radius: var(--radius-sm);
+}
+@keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+.sk-sr {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+.sk-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden;
+}
+.sk-cover { aspect-ratio: 0.71; border-radius: 0; }
+.sk-card-info { padding: 9px 10px 8px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.sk-line { height: 0.75rem; width: 85%; }
+.sk-line-short { width: 50%; height: 0.65rem; }
+.sk-hero { height: 260px; border-radius: 16px; margin-bottom: 16px; }
+.sk-bar { height: 72px; border-radius: var(--radius); margin-bottom: 16px; }
+.sk-title { height: 1rem; width: 180px; margin: 6px 0 14px; }
+.sk-tome-hero { height: 350px; border-radius: var(--radius-lg); }

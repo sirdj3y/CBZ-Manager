@@ -7,6 +7,8 @@ import { normalizeSearch, sortTitle } from '../utils/text'
 export const useLibraryStore = defineStore('library', () => {
   const series = ref([])
   const loading = ref(false)
+  // Voir stores/tomes.js::loaded (squelettes, issue #18).
+  const loaded = ref(false)
   const search = ref('')
   const sortBy = ref('name') // 'name' | 'added' | 'tomes' | 'updated'
   const sortDir = ref('asc') // 'asc' | 'desc'
@@ -56,6 +58,7 @@ export const useLibraryStore = defineStore('library', () => {
       series.value = data
     } finally {
       loading.value = false
+      loaded.value = true
     }
   }
 
@@ -125,5 +128,5 @@ export const useLibraryStore = defineStore('library', () => {
     } catch { /* ignoré */ }
   }
 
-  return { series, loading, search, sortBy, sortDir, showHidden, filters, scanJobId, scanProgress, filteredSeries, fetchSeries, triggerScan, authors, authorNames, fetchAuthors }
+  return { series, loading, loaded, search, sortBy, sortDir, showHidden, filters, scanJobId, scanProgress, filteredSeries, fetchSeries, triggerScan, authors, authorNames, fetchAuthors }
 })

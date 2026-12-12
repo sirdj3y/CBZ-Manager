@@ -15,6 +15,7 @@ import { useLibraryStore } from '../stores/library'
 import { useAuthStore } from '../stores/auth'
 import { sortTitle } from '../utils/text'
 import Hint from '../components/ui/Hint.vue'
+import SkeletonCards from '../components/ui/SkeletonCards.vue'
 import AppDialog from '../components/ui/AppDialog.vue'
 
 const router = useRouter()
@@ -295,9 +296,7 @@ function searchTomeMetadata(tome) {
     </ContentToolbar>
 
     <main class="content-area">
-      <div v-if="tomesStore.loading" class="state-box">
-        <span class="state-pulse">Chargement…</span>
-      </div>
+      <SkeletonCards v-if="!tomesStore.loaded" class="books-grid" :count="24" />
       <div v-else-if="filteredTomes.length === 0" class="state-box">
         <p class="state-desc">Aucun album trouvé</p>
       </div>

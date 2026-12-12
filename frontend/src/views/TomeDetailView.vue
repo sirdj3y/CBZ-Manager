@@ -284,9 +284,11 @@ async function toggleRead() {
 
 <template>
   <AppLayout>
-    <div v-if="loading" class="loading-state">
-      <span class="loading-pulse">Chargement…</span>
-    </div>
+    <main v-if="loading" class="detail-main" role="status" aria-busy="true" data-testid="skeleton">
+      <span class="sk-sr">Chargement…</span>
+      <div class="sk sk-title"></div>
+      <div class="sk sk-hero sk-tome-hero"></div>
+    </main>
 
     <div v-else-if="loadError" class="error-state">
       <span>{{ loadError }}</span>

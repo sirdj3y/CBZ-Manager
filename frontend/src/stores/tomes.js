@@ -6,6 +6,9 @@ import { useLibraryStore } from './library'
 export const useTomesStore = defineStore('tomes', () => {
   const tomes = ref([])
   const loading = ref(false)
+  // Premier chargement terminé (réussi ou non) : distingue « pas encore chargé » (squelettes,
+  // issue #18) de « bibliothèque vide ».
+  const loaded = ref(false)
 
   async function fetchAllTomes() {
     const library = useLibraryStore()
@@ -15,8 +18,9 @@ export const useTomesStore = defineStore('tomes', () => {
       tomes.value = data
     } finally {
       loading.value = false
+      loaded.value = true
     }
   }
 
-  return { tomes, loading, fetchAllTomes }
+  return { tomes, loading, loaded, fetchAllTomes }
 })

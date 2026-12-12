@@ -248,8 +248,9 @@ function goToLibrary(name) {
       </div>
 
       <!-- Liste -->
-      <div v-if="!library.authors.authors.length" class="authors-empty">
-        Chargement…
+      <div v-if="!library.authors.authors.length" class="authors-sk" role="status" aria-busy="true" data-testid="skeleton">
+        <span class="sk-sr">Chargement…</span>
+        <div v-for="i in 10" :key="i" class="sk authors-sk-row" aria-hidden="true"></div>
       </div>
       <div v-else-if="!filtered.length" class="authors-empty">
         Aucun résultat pour "{{ nameFilter || library.search }}"
@@ -483,4 +484,6 @@ function goToLibrary(name) {
   color: var(--muted);
   width: 80px;
 }
+.authors-sk { display: flex; flex-direction: column; gap: 8px; }
+.authors-sk-row { height: 40px; }
 </style>
