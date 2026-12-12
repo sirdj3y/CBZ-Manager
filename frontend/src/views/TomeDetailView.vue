@@ -23,6 +23,7 @@ import { heroVariantFor, HERO_GRADIENTS_WASH } from '../utils/heroGradient'
 import Hint from '../components/ui/Hint.vue'
 import FavoriteButton from '../components/ui/FavoriteButton.vue'
 import { authorPath, splitNames } from '../utils/authorProfile'
+import { publisherPath } from '../utils/publisherProfile'
 import AppDialog from '../components/ui/AppDialog.vue'
 
 const route = useRoute()
@@ -214,10 +215,6 @@ function onMetadataSaved() {
   })
 }
 
-function filterByField(field, value) {
-  router.push({ path: '/books', query: { [field]: value } })
-}
-
 // "En cours" — jamais vrai sur un album marqué Lu (voir toggleRead), même si last_page n'est
 // techniquement pas à la toute dernière page : Lu prime sur la progression brute, c'est tout
 // le sens de la bascule manuelle.
@@ -404,7 +401,7 @@ async function toggleRead() {
               </div>
               <div v-if="metadata?.Publisher" class="tome-credit-col">
                 <span class="tome-credit-label">Éditeur</span>
-                <button class="tome-credit-value" @click="filterByField('publisher', metadata.Publisher)">{{ metadata.Publisher }}</button>
+                <button class="tome-credit-value" @click="router.push(publisherPath(metadata.Publisher))">{{ metadata.Publisher }}</button>
               </div>
             </div>
 

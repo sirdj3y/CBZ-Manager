@@ -1,6 +1,8 @@
 <script setup>
 import { authorPath } from '../../utils/authorProfile'
 import { useAuthorPhotosStore } from '../../stores/authorPhotos'
+import { usePublisherLogosStore } from '../../stores/publisherLogos'
+import { publisherPath } from '../../utils/publisherProfile'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ListboxFilter } from 'reka-ui'
@@ -33,8 +35,10 @@ const MAX_PER_GROUP = 6
 // (AppLayout::onMounted), mais les albums (tomesStore) ne le sont que sur la page Livres :
 // évite de payer ce coût pour tout le monde tant que la recherche globale n'a jamais servi.
 const photos = useAuthorPhotosStore()
+const logos = usePublisherLogosStore()
 onMounted(() => {
   photos.ensure()
+  logos.ensure()
   if (!library.series.length) library.fetchSeries()
   if (!library.authors.authors.length) library.fetchAuthors()
   if (!tomesStore.tomes.length) tomesStore.fetchAllTomes()
@@ -62,7 +66,7 @@ function loadRecent() {
   try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]') } catch { return [] }
 }
 const recentRaw = ref(loadRecent())
-function stampKey(r) { return r.kind === 'author' ? `author:${r.name}` : `${r.kind}:${r.id}` }
+function stampKey(r) { return r.kind === 'author' || r.kind === 'publisher' ? `${r.kind}:${r.name}` : `${r.kind}:${r.id}` }
 function saveRecent(entry) {
   const stamped = { kind: entry.kind, id: entry.item.id ?? null, name: entry.item.name ?? null }
   const key = stampKey(stamped)
@@ -81,6 +85,7 @@ const recentResolved = computed(() => {
     if (r.kind === 'series') item = library.series.find(s => s.id === r.id)
     else if (r.kind === 'album') item = tomesStore.tomes.find(t => t.id === r.id)
     else if (r.kind === 'author') item = library.authors.authors.find(a => a.name === r.name)
+    else if (r.kind === 'publisher') item = library.authors.publishers.find(a => a.name === r.name)
     if (item) out.push({ kind: r.kind, item, raw: r })
   }
   return out
@@ -104,6 +109,12 @@ const authorMatches = computed(() => {
   return library.authors.authors.filter(a => normalizeSearch(a.name).includes(q)).slice(0, MAX_PER_GROUP)
 })
 
+const publisherMatches = computed(() => {
+  const q = normalizeSearch(trimmedQuery.value)
+  if (!q) return []
+  return library.authors.publishers.filter(a => normalizeSearch(a.name).includes(q)).slice(0, MAX_PER_GROUP)
+})
+
 // Groupes affichés — "Suggestions" (une seule liste mixte) tant que rien n'est tapé, sinon
 // Séries/Albums/Auteurs. La navigation clavier (flèches, Entrée) est celle de Reka UI.
 const activeGroups = computed(() => {
@@ -115,6 +126,7 @@ const activeGroups = computed(() => {
     { label: 'Séries', entries: wrap('series', seriesMatches.value) },
     { label: 'Albums', entries: wrap('album', albumMatches.value) },
     { label: 'Auteurs', entries: wrap('author', authorMatches.value) },
+    { label: 'Éditeurs', entries: wrap('publisher', publisherMatches.value) },
   ].filter(g => g.entries.length)
 })
 const hasResults = computed(() => activeGroups.value.some(g => g.entries.length))
@@ -152,6 +164,7 @@ function select(entry) {
   if (entry.kind === 'series') router.push(`/series/${entry.item.id}`)
   else if (entry.kind === 'album') router.push(`/tomes/${entry.item.id}`)
   else if (entry.kind === 'author') router.push(authorPath(entry.item.name))
+  else if (entry.kind === 'publisher') router.push(publisherPath(entry.item.name))
   emit('close')
 }
 </script>
@@ -163,7 +176,7 @@ function select(entry) {
       class="top-[12vh] translate-y-0 gap-0 overflow-hidden rounded-[var(--radius-lg)] bg-[var(--surface-raised)] p-0 sm:max-w-[640px]"
     >
       <DialogTitle class="sr-only">Recherche</DialogTitle>
-      <DialogDescription class="sr-only">Rechercher une série, un album ou un auteur dans la bibliothèque</DialogDescription>
+      <DialogDescription class="sr-only">Rechercher une série, un album, un auteur ou un éditeur dans la bibliothèque</DialogDescription>
       <Command class="bg-transparent">
         <div class="flex items-center gap-2.5 border-b px-4 py-3">
           <Search class="size-[1.1rem] shrink-0 text-muted-foreground" />
@@ -205,7 +218,12 @@ function select(entry) {
                 data-testid="search-author-photo"
               />
               <span
-                v-else-if="entry.kind === 'author'"
+                v-else-if="entry.kind === 'publisher' && logos.logoFor(entry.item.name)"
+                class="flex size-10 shrink-0 items-center justify-center rounded-sm bg-white p-1 ring-1 ring-border"
+                data-testid="search-publisher-logo"
+              ><img :src="logos.logoFor(entry.item.name)" alt="" loading="lazy" class="max-h-full max-w-full object-contain" /></span>
+              <span
+                v-else-if="entry.kind === 'author' || entry.kind === 'publisher'"
                 class="flex size-10 shrink-0 items-center justify-center rounded-sm text-sm font-bold text-white"
                 :style="{ background: avatarColor(entry.item.name) }"
               >{{ entry.item.name.charAt(0).toUpperCase() }}</span>

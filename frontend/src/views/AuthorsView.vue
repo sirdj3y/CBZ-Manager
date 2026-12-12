@@ -8,12 +8,15 @@ import { libraryApi } from '../api/library'
 import { useNotificationStore } from '../stores/notifications'
 import { authorPath } from '../utils/authorProfile'
 import { useAuthorPhotosStore } from '../stores/authorPhotos'
+import { usePublisherLogosStore } from '../stores/publisherLogos'
+import { publisherPath } from '../utils/publisherProfile'
 
 const router = useRouter()
 const library = useLibraryStore()
 // Photos des fiches auteur (issue #34), à côté du nom.
 const photos = useAuthorPhotosStore()
-onMounted(() => photos.ensure())
+const logos = usePublisherLogosStore()
+onMounted(() => { photos.ensure(); logos.ensure() })
 const notif = useNotificationStore()
 
 const activeTab = ref('authors')
@@ -159,9 +162,8 @@ const filtered = computed(() => {
 })
 
 function goToLibrary(name) {
-  const n = encodeURIComponent(name)
   if (activeTab.value === 'publishers') {
-    router.push(`/books?publisher=${n}`)
+    router.push(publisherPath(name))  // page éditeur (issue #36)
   } else {
     // Fiche auteur (issue #31) ; elle propose « Voir ses albums ».
     router.push(authorPath(name))
@@ -254,7 +256,7 @@ function goToLibrary(name) {
       </div>
 
       <!-- Liste -->
-      <div v-if="!library.authors.authors.length" class="authors-sk" role="status" aria-busy="true" data-testid="skeleton">
+      <div v-if="!library.authorsLoaded && !library.authors.authors.length" class="authors-sk" role="status" aria-busy="true" data-testid="skeleton">
         <span class="sk-sr">Chargement…</span>
         <div v-for="i in 10" :key="i" class="sk authors-sk-row" aria-hidden="true"></div>
       </div>
@@ -288,7 +290,11 @@ function goToLibrary(name) {
             >
               <td class="author-name">
                 <span class="author-cell">
-                  <template v-if="activeTab !== 'publishers'">
+                  <template v-if="activeTab === 'publishers'">
+                    <span v-if="logos.logoFor(author.name)" class="author-thumb publisher-thumb" data-testid="publisher-thumb"><img :src="logos.logoFor(author.name)" alt="" loading="lazy" /></span>
+                    <span v-else class="author-thumb author-thumb-initial publisher-thumb-initial" aria-hidden="true">{{ author.name.charAt(0).toUpperCase() }}</span>
+                  </template>
+                  <template v-else>
                     <img v-if="photos.photoFor(author.name)" :src="photos.photoFor(author.name)" alt="" class="author-thumb" loading="lazy" data-testid="author-thumb" />
                     <span v-else class="author-thumb author-thumb-initial" aria-hidden="true">{{ author.name.charAt(0).toUpperCase() }}</span>
                   </template>
@@ -499,6 +505,9 @@ function goToLibrary(name) {
   object-fit: cover; object-position: center 20%;
   background: var(--light); box-shadow: 0 0 0 1px var(--border);
 }
+.publisher-thumb { border-radius: 6px; background: #fff; padding: 3px; display: inline-flex; align-items: center; justify-content: center; }
+.publisher-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.publisher-thumb-initial { border-radius: 6px; }
 .author-thumb-initial {
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--vermilion-light); color: var(--vermilion); box-shadow: none;

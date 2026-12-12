@@ -428,6 +428,17 @@ async def merge_authors(body: MergeAuthorsIn, request: Request, db: AsyncSession
             )).scalars().first() if source_keys else None
             if donor is not None:
                 donor.name_key, donor.name = target_key, target
+    elif body.kind == "publisher":
+        from ..models.db_models import PublisherProfile
+        from ..services.publisher_profiles import name_key
+        target_key = name_key(target)
+        if (await db.execute(select(PublisherProfile).where(PublisherProfile.name_key == target_key))).scalar_one_or_none() is None:
+            source_keys = [k for k in {name_key(s) for s in body.sources} if k != target_key]
+            donor = (await db.execute(
+                select(PublisherProfile).where(PublisherProfile.name_key.in_(source_keys)).order_by(PublisherProfile.status)
+            )).scalars().first() if source_keys else None
+            if donor is not None:
+                donor.name_key, donor.name = target_key, target
 
     await db.commit()
 

@@ -26,6 +26,7 @@ import { sortTomesByNumber } from '../utils/tomeSort'
 import { truncateForReadMore } from '../utils/text'
 import { heroVariantFor, HERO_GRADIENTS_WIDE } from '../utils/heroGradient'
 import Hint from '../components/ui/Hint.vue'
+import { publisherPath } from '../utils/publisherProfile'
 import FavoriteButton from '../components/ui/FavoriteButton.vue'
 import { authorPath } from '../utils/authorProfile'
 import SkeletonCards from '../components/ui/SkeletonCards.vue'
@@ -475,7 +476,7 @@ async function deleteSingleTome() {
               <span class="series-meta-label">Éditeur{{ series.publishers.length > 1 ? 's' : '' }}</span>
               <span class="series-meta-links">
                 <template v-for="(name, i) in series.publishers" :key="name">
-                  <button class="series-meta-link" @click="router.push(`/series?publisher=${encodeURIComponent(name)}`)">{{ name }}</button><span v-if="i < series.publishers.length - 1" class="series-meta-sep">, </span>
+                  <button class="series-meta-link" @click="router.push(publisherPath(name))">{{ name }}</button><span v-if="i < series.publishers.length - 1" class="series-meta-sep">, </span>
                 </template>
               </span>
             </div>

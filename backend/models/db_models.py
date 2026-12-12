@@ -459,6 +459,31 @@ class UserHiddenSeries(Base):
     )
 
 
+class PublisherProfile(Base):
+    """Fiche d'un éditeur (logo, site web, description), sur le modèle d'AuthorProfile —
+    services/publisher_profiles.py, issue #36. Rattachée au nom normalisé de
+    Metadata.Publisher, sans clé étrangère. locked : fiche éditée à la main."""
+    __tablename__ = "publisher_profiles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name_key: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="not_found")
+    source: Mapped[str | None] = mapped_column(String, nullable=True)
+    source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    wikidata_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    bio: Mapped[str | None] = mapped_column(Text, nullable=True)
+    website: Mapped[str | None] = mapped_column(Text, nullable=True)
+    founded: Mapped[str | None] = mapped_column(String, nullable=True)  # "1922", "1922-04"…
+    country: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Logo copié sous COVER_CACHE_DIR/../publisher_logos/{id}.png (transparence gardée).
+    logo_link: Mapped[str | None] = mapped_column(Text, nullable=True)
+    logo_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    locked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    fetched_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
 class AuthorProfile(Base):
     """Fiche d'un auteur (photo, dates, biographie) récupérée en ligne — voir
     services/author_profiles.py. Les auteurs n'existent que comme noms dans les métadonnées

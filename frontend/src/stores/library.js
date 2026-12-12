@@ -124,12 +124,16 @@ export const useLibraryStore = defineStore('library', () => {
     genres:     authors.value.genres || [],
     tags:       authors.value.tags || [],
   }))
+  // Vrai une fois la liste reçue, même vide : la page Auteurs ne doit pas rester en
+  // squelette dans une bibliothèque sans auteur (l'onglet Éditeurs devenait inaccessible).
+  const authorsLoaded = ref(false)
   async function fetchAuthors() {
     try {
       const { data } = await libraryApi.getAuthors()
       authors.value = data
+      authorsLoaded.value = true
     } catch { /* ignoré */ }
   }
 
-  return { series, loading, loaded, search, sortBy, sortDir, showHidden, filters, scanJobId, scanProgress, filteredSeries, fetchSeries, triggerScan, authors, authorNames, fetchAuthors }
+  return { series, loading, loaded, search, sortBy, sortDir, showHidden, filters, scanJobId, scanProgress, filteredSeries, fetchSeries, triggerScan, authors, authorsLoaded, authorNames, fetchAuthors }
 })
