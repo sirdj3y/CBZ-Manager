@@ -13,7 +13,17 @@ _AVATAR_DIR = Path(settings.COVER_CACHE_DIR).parent / "avatars"
 # lit, plutôt que frontend/src/assets dont les noms de fichiers sont hashés au build et pas
 # stables pour une lecture serveur.
 PRESET_DIR = Path(__file__).resolve().parent.parent / "assets" / "avatar_presets"
-PRESET_COUNT = 10
+
+
+def list_presets() -> list[int]:
+    """Numéros des avatars préréglés présents (avatar-<n>.jpg), triés. Lus sur le disque :
+    ajouter un fichier suffit, sans nombre à tenir à jour (il était figé à 10)."""
+    nums = []
+    for p in PRESET_DIR.glob("avatar-*.jpg"):
+        suffix = p.stem.removeprefix("avatar-")
+        if suffix.isdigit():
+            nums.append(int(suffix))
+    return sorted(nums)
 
 
 def get_avatar_path(user_id: int) -> Path:

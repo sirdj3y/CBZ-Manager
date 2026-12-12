@@ -257,13 +257,13 @@ async def remove_avatar(db: AsyncSession = Depends(get_db), current_user: User =
 
 @router.get("/avatar-presets")
 async def list_avatar_presets(current_user: User = Depends(get_current_user)):
-    return {"presets": list(range(1, avatar_service.PRESET_COUNT + 1))}
+    return {"presets": avatar_service.list_presets()}
 
 
 @router.get("/avatar-presets/{n}")
 async def get_avatar_preset(n: int, current_user: User = Depends(get_current_user)):
     path = avatar_service.get_preset_path(n)
-    if n < 1 or n > avatar_service.PRESET_COUNT or not path.exists():
+    if n not in avatar_service.list_presets() or not path.exists():
         raise HTTPException(status_code=404, detail="Préréglage introuvable")
     return FileResponse(
         str(path), media_type="image/jpeg",
@@ -278,7 +278,7 @@ async def apply_avatar_preset(
     current_user: User = Depends(get_current_user),
 ):
     n = body.get("preset")
-    if not isinstance(n, int) or n < 1 or n > avatar_service.PRESET_COUNT:
+    if not isinstance(n, int) or n not in avatar_service.list_presets():
         raise HTTPException(status_code=400, detail="Préréglage invalide")
     path = avatar_service.get_preset_path(n)
     if not path.exists():
