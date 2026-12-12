@@ -27,6 +27,7 @@ import { truncateForReadMore } from '../utils/text'
 import { heroVariantFor, HERO_GRADIENTS_WIDE } from '../utils/heroGradient'
 import Hint from '../components/ui/Hint.vue'
 import FavoriteButton from '../components/ui/FavoriteButton.vue'
+import { authorPath } from '../utils/authorProfile'
 import SkeletonCards from '../components/ui/SkeletonCards.vue'
 import AppDialog from '../components/ui/AppDialog.vue'
 
@@ -458,7 +459,7 @@ async function deleteSingleTome() {
               <span class="series-meta-label">Dessinateur{{ series.pencillers.length > 1 ? 's' : '' }}</span>
               <span class="series-meta-links">
                 <template v-for="(name, i) in series.pencillers" :key="name">
-                  <button class="series-meta-link" @click="router.push(`/series?penciller=${encodeURIComponent(name)}`)">{{ name }}</button><span v-if="i < series.pencillers.length - 1" class="series-meta-sep">, </span>
+                  <button class="series-meta-link" @click="router.push(authorPath(name))">{{ name }}</button><span v-if="i < series.pencillers.length - 1" class="series-meta-sep">, </span>
                 </template>
               </span>
             </div>
@@ -466,7 +467,7 @@ async function deleteSingleTome() {
               <span class="series-meta-label">Scénariste{{ series.writers.length > 1 ? 's' : '' }}</span>
               <span class="series-meta-links">
                 <template v-for="(name, i) in series.writers" :key="name">
-                  <button class="series-meta-link" @click="router.push(`/series?writer=${encodeURIComponent(name)}`)">{{ name }}</button><span v-if="i < series.writers.length - 1" class="series-meta-sep">, </span>
+                  <button class="series-meta-link" @click="router.push(authorPath(name))">{{ name }}</button><span v-if="i < series.writers.length - 1" class="series-meta-sep">, </span>
                 </template>
               </span>
             </div>

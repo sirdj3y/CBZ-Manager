@@ -22,6 +22,7 @@ import { sortTomesByNumber } from '../utils/tomeSort'
 import { heroVariantFor, HERO_GRADIENTS_WASH } from '../utils/heroGradient'
 import Hint from '../components/ui/Hint.vue'
 import FavoriteButton from '../components/ui/FavoriteButton.vue'
+import { authorPath, splitNames } from '../utils/authorProfile'
 import AppDialog from '../components/ui/AppDialog.vue'
 
 const route = useRoute()
@@ -387,11 +388,19 @@ async function toggleRead() {
             <div v-if="metadata?.Penciller || metadata?.Writer || metadata?.Publisher" class="tome-credits">
               <div v-if="metadata?.Penciller" class="tome-credit-col">
                 <span class="tome-credit-label">Dessinateur</span>
-                <button class="tome-credit-value" @click="filterByField('penciller', metadata.Penciller)">{{ metadata.Penciller }}</button>
+                <span class="tome-credit-names">
+                  <template v-for="(name, i) in splitNames(metadata.Penciller)" :key="name">
+                    <button class="tome-credit-value" @click="router.push(authorPath(name))">{{ name }}</button><span v-if="i < splitNames(metadata.Penciller).length - 1" class="tome-credit-sep">, </span>
+                  </template>
+                </span>
               </div>
               <div v-if="metadata?.Writer" class="tome-credit-col">
                 <span class="tome-credit-label">Scénariste</span>
-                <button class="tome-credit-value" @click="filterByField('writer', metadata.Writer)">{{ metadata.Writer }}</button>
+                <span class="tome-credit-names">
+                  <template v-for="(name, i) in splitNames(metadata.Writer)" :key="name">
+                    <button class="tome-credit-value" @click="router.push(authorPath(name))">{{ name }}</button><span v-if="i < splitNames(metadata.Writer).length - 1" class="tome-credit-sep">, </span>
+                  </template>
+                </span>
               </div>
               <div v-if="metadata?.Publisher" class="tome-credit-col">
                 <span class="tome-credit-label">Éditeur</span>
@@ -770,6 +779,7 @@ async function toggleRead() {
   font-size: 0.8125rem; font-family: var(--font); font-weight: 700; color: var(--vermilion);
 }
 .tome-credit-value:hover { text-decoration: underline; }
+.tome-credit-sep { font-size: 0.8125rem; color: var(--muted); }
 
 .tome-ratings { display: flex; flex-wrap: wrap; gap: 12px 28px; margin-top: 6px; }
 .tome-rating-block { display: flex; flex-direction: column; gap: 5px; }

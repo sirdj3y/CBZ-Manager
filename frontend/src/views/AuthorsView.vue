@@ -6,6 +6,7 @@ import SvgIcon from '../components/SvgIcon.vue'
 import { useLibraryStore } from '../stores/library'
 import { libraryApi } from '../api/library'
 import { useNotificationStore } from '../stores/notifications'
+import { authorPath } from '../utils/authorProfile'
 
 const router = useRouter()
 const library = useLibraryStore()
@@ -158,7 +159,8 @@ function goToLibrary(name) {
   if (activeTab.value === 'publishers') {
     router.push(`/books?publisher=${n}`)
   } else {
-    router.push(`/books?writer=${n}&penciller=${n}`)
+    // Fiche auteur (issue #31) ; elle propose « Voir ses albums ».
+    router.push(authorPath(name))
   }
 }
 </script>

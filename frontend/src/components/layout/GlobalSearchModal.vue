@@ -1,4 +1,5 @@
 <script setup>
+import { authorPath } from '../../utils/authorProfile'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ListboxFilter } from 'reka-ui'
@@ -147,7 +148,7 @@ function select(entry) {
   saveRecent(entry)
   if (entry.kind === 'series') router.push(`/series/${entry.item.id}`)
   else if (entry.kind === 'album') router.push(`/tomes/${entry.item.id}`)
-  else if (entry.kind === 'author') router.push(`/books?writer=${encodeURIComponent(entry.item.name)}&penciller=${encodeURIComponent(entry.item.name)}`)
+  else if (entry.kind === 'author') router.push(authorPath(entry.item.name))
   emit('close')
 }
 </script>
