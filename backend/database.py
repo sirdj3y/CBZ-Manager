@@ -66,6 +66,7 @@ async def init_db():
             "ALTER TABLE tomes ADD COLUMN cover_height INTEGER",
             "ALTER TABLE user_tome_data ADD COLUMN is_read BOOLEAN NOT NULL DEFAULT 0",
             "ALTER TABLE users ADD COLUMN age_rating_limit TEXT",
+            "ALTER TABLE tomes ADD COLUMN cover_color TEXT",
         ]:
             try:
                 await conn.execute(__import__('sqlalchemy').text(sql))

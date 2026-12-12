@@ -51,9 +51,9 @@ class SeriesOut(BaseModel):
     # appel dédié par série, la liste des séries est déjà chargée au démarrage de l'app.
     hero_logo_version: int = 0
     hero_background_version: int = 0
-    # Couvertures de 4 autres albums au plus (hors couverture principale), dans l'ordre
-    # des tomes : défilement au survol de la carte (SeriesCard.vue, issue #20).
-    preview_covers: list[str] = []
+    # Couleur dominante de chaque album (12 au plus), dans l'ordre des tomes ("" = pas
+    # encore calculée) : dos d'albums sur la carte (SeriesCard.vue, issue #20).
+    spine_colors: list[str] = []
 
     model_config = {"from_attributes": True}
 

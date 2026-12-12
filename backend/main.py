@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, Request
@@ -12,6 +13,7 @@ from .services.storage_check import check_media_identity
 from .services import auth as auth_service
 from .services import smart_lists as smart_lists_service
 from .services.http_client import ServiceError
+from .services.cover_colors import fill_missing_cover_colors
 from .routers import health, auth, users, profiles, library, tomes, covers, reader, scraper, converter, settings as settings_router, stats, export, logs, import_router, health_check, missing_albums, opds, opds2, notifications, smart_lists, series_hero, passkeys
 from .routers.health_check import cleanup_stale_scan_jobs
 
@@ -42,6 +44,15 @@ async def lifespan(app: FastAPI):
         )
     else:
         print("[startup] Identité application OK (UID/GID correspond au dossier média, ou vérification non applicable).", flush=True)
+
+    # Couleurs des couvertures déjà en cache (dos d'albums, issue #20) : en tâche de fond,
+    # ~2000 albums d'un coup au premier démarrage, ne doit pas retarder l'app.
+    async def _fill_colors():
+        try:
+            await fill_missing_cover_colors()
+        except Exception as e:  # purement décoratif, jamais bloquant
+            print(f"[startup] Couleurs des couvertures non calculées : {e}", flush=True)
+    app.state.cover_colors_task = asyncio.create_task(_fill_colors())
 
     yield
 
