@@ -2,6 +2,25 @@
 
 ---
 
+## v1.29.0 — 2026-12-12 — Favoris et nouveau menu
+
+### Nouveautés
+
+- **Favoris** : un cœur sur les cartes, les fiches série et album et dans les menus « ⋯ » met une série ou un album en favori. Les favoris sont propres à chaque compte. Ils ont leur section dans le menu de gauche (séries avec miniature, réordonnables par glisser-déposer, et « Albums favoris »), un filtre « Favoris uniquement » sur les pages Séries et Albums, deux critères dans les smart lists et une rangée « Vos favoris » sur l'accueil.
+
+### Améliorations
+
+- **Menu de gauche réorganisé** : blocs séparés (navigation, Favoris, Listes, Outils), sections repliables d'un clic sur leur titre, entrées en pastille, compteurs plus discrets. Les smart lists deviennent la section « Listes », avec le nombre de résultats de chaque liste.
+- **Importer** passe dans la barre du haut, à côté de Scanner.
+- **Avatars** : plusieurs avatars redessinés, et la grille de Mon compte tient toujours sur 2 lignes.
+
+### Corrections
+
+- **Déconnexions répétées** : deux instances de l'application sur le même serveur (ports différents) partageaient le même cookie de session et se déconnectaient l'une l'autre. Chaque instance a désormais son propre cookie.
+- **Accueil : fond « One shot » affiché une fraction de seconde** avant celui de la bonne série dans le bandeau.
+
+---
+
 ## v1.28.0 — 2026-12-12 — Chargements plus doux, grandes listes fluides
 
 ### Améliorations
