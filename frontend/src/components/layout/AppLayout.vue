@@ -378,22 +378,12 @@ function fmtRelative(iso) {
         </div>
       </div>
 
-      <!-- Action principale : importer (bouton plutôt qu'une entrée de menu parmi d'autres). -->
-      <div v-if="authStore.hasPermission('library.import')" :class="['sidebar-cta', { 'sidebar-cta-collapsed': !showLabels }]">
-        <Hint :label="showLabels ? '' : 'Importer'" side="right">
-          <router-link to="/import" :class="['sidebar-import-btn', { 'sidebar-import-btn-active': route.path === '/import' }]" data-testid="sidebar-import">
-            <SvgIcon name="upload" class="sidebar-import-icon" />
-            <span v-if="showLabels">Importer</span>
-          </router-link>
-        </Hint>
-      </div>
-
       <!-- Nav items -->
       <nav class="sidebar-nav">
-        <!-- Sections titrées : petit titre menu déplié (repliable d'un clic, sauf
-             Bibliothèque, mémorisé), fin séparateur menu réduit. -->
+        <!-- Blocs séparés par un trait pleine largeur : navigation principale (sans titre),
+             puis sections titrées (repliables d'un clic, état mémorisé). Menu réduit : le
+             trait seul. -->
         <template v-if="authStore.hasPermission('library.read')">
-          <p v-if="showLabels" class="nav-section-title">Bibliothèque</p>
           <router-link to="/" :class="['nav-item', { 'nav-item-active': route.path === '/' }]">
             <SvgIcon name="home" class="nav-icon" />
             <span v-if="showLabels" class="nav-label">Accueil</span>
@@ -417,13 +407,13 @@ function fmtRelative(iso) {
 
         <!-- Favoris -->
         <template v-if="authStore.hasPermission('library.read') && hasFavorites">
+          <div class="nav-block-sep" />
           <div v-if="showLabels" class="nav-section-head">
             <button class="nav-section-title nav-section-toggle" :aria-expanded="!isFolded('favorites')" @click="toggleSection('favorites')">
               <span>Favoris</span>
               <SvgIcon name="chevron-down" :class="['nav-section-chevron', { 'nav-section-chevron-folded': isFolded('favorites') }]" />
             </button>
           </div>
-          <div v-else class="nav-divider" />
           <template v-if="!isFolded('favorites')">
             <Hint v-for="fs in favSeriesShown" :key="fs.id" :label="showLabels ? '' : fs.name" side="right">
               <router-link
@@ -458,6 +448,7 @@ function fmtRelative(iso) {
         <!-- Listes (smart lists) : section en ligne menu déplié ; menu réduit, une icône qui
              ouvre un popover flottant (pas la place d'afficher les noms). -->
         <template v-if="authStore.hasPermission('library.read')">
+          <div class="nav-block-sep" />
           <template v-if="showLabels">
             <div class="nav-section-head">
               <button class="nav-section-title nav-section-toggle" :aria-expanded="!isFolded('lists')" @click="toggleSection('lists')">
@@ -487,6 +478,7 @@ function fmtRelative(iso) {
                 >
                   <SvgIcon name="sparkles" class="nav-icon nav-icon-list" />
                   <span class="nav-label">{{ sl.name }}</span>
+                  <span class="nav-count nav-count-list">{{ sl.result_count }}</span>
                 </router-link>
                 <div class="nav-inline-menu-wrap">
                   <DropdownMenu :open="smartListMenuId === sl.id" :modal="false" @update:open="setSmartListMenu(sl.id, $event)">
@@ -509,7 +501,6 @@ function fmtRelative(iso) {
             </template>
           </template>
           <template v-else>
-            <div class="nav-divider" />
             <Popover v-model:open="flyoutOpen">
               <PopoverAnchor as-child>
                 <div
@@ -578,13 +569,13 @@ function fmtRelative(iso) {
 
         <!-- Outils -->
         <template v-if="hasToolsSection">
+          <div class="nav-block-sep" />
           <div v-if="showLabels" class="nav-section-head">
             <button class="nav-section-title nav-section-toggle" :aria-expanded="!isFolded('tools')" @click="toggleSection('tools')">
               <span>Outils</span>
               <SvgIcon name="chevron-down" :class="['nav-section-chevron', { 'nav-section-chevron-folded': isFolded('tools') }]" />
             </button>
           </div>
-          <div v-else class="nav-divider" />
           <template v-if="!isFolded('tools')">
             <router-link v-if="authStore.hasPermission('library.missing_albums')" to="/missing-albums" :class="['nav-item', { 'nav-item-active': route.path === '/missing-albums' }]">
               <SvgIcon name="search" class="nav-icon" />
@@ -732,6 +723,19 @@ function fmtRelative(iso) {
             </DropdownMenuContent>
           </DropdownMenu>
 
+          <!-- Importer : action sur la bibliothèque, à côté de Scanner (plus dans le menu de
+               gauche, réservé à la navigation). -->
+          <Hint v-if="authStore.hasPermission('library.import')" label="Importer">
+            <button
+              class="btn btn-ghost btn-icon topbar-import-btn"
+              :class="{ 'topbar-scan-btn-active': route.path === '/import' }"
+              data-testid="topbar-import"
+              @click="router.push('/import')"
+            >
+              <SvgIcon name="upload" style="font-size:18px" />
+            </button>
+          </Hint>
+
           <!-- Menu "Scanner" -->
           <DropdownMenu v-if="authStore.hasPermission('library.scan') || authStore.hasPermission('library.missing_albums')" v-model:open="showScanMenu" :modal="false">
             <DropdownMenuTrigger as-child>
@@ -870,8 +874,8 @@ function fmtRelative(iso) {
 .sidebar-nav {
   display: flex;
   flex-direction: column;
-  padding: 6px 0;
-  gap: 1px;
+  padding: 8px 0;
+  gap: 2px;
 }
 .sidebar-nav-bottom {
   margin-top: auto;
@@ -886,10 +890,10 @@ function fmtRelative(iso) {
   display: flex;
   align-items: center;
   gap: 10px;
-  /* Entrée compacte (~36 px) en pastille arrondie, en retrait des bords du menu. */
-  padding: 7px 10px;
+  /* Entrée en pastille arrondie (~40 px), en retrait des bords du menu. */
+  padding: 9px 10px;
   margin: 0 8px;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 500;
   color: var(--text);
   border-radius: 6px;
@@ -908,38 +912,40 @@ function fmtRelative(iso) {
 /* Page active : pastille teintée, texte et icône vermillon. */
 .nav-item-active {
   background: var(--sidebar-active) !important; color: var(--vermilion);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vermilion) 40%, transparent);
 }
 /* Menu réduit (icônes seules) : pastille carrée centrée sur l'icône. */
-.sidebar-collapsed:not(.sidebar-mobile-open) .nav-item { justify-content: center; padding: 7px 0; }
+.sidebar-collapsed:not(.sidebar-mobile-open) .nav-item { justify-content: center; padding: 9px 0; }
 .nav-item-active .nav-icon { color: var(--vermilion); }
 .nav-item-btn { color: var(--muted); }
 
-.nav-icon { width: 21px; height: 21px; font-size: 21px; flex-shrink: 0; color: currentColor; }
+.nav-icon { width: 20px; height: 20px; font-size: 20px; flex-shrink: 0; color: currentColor; }
+/* Trait d'icône plus fin, plus léger à côté du texte. */
+.nav-icon :deep(svg), .nav-icon-sub :deep(svg) { stroke-width: 1.75; }
 .nav-label { white-space: nowrap; overflow: hidden; flex: 1; }
 
 .nav-chevron { width: 14px; height: 14px; font-size: 14px; flex-shrink: 0; color: var(--muted); margin-left: auto; }
 
-.nav-divider { height: 1px; background: var(--border); margin: 6px 14px; }
 
 /* Section Favoris : miniature de couverture à la place de l'icône (même largeur de colonne
    que .nav-icon, pour que les libellés restent alignés avec le reste du menu). */
-.fav-nav-item { padding-top: 4px; padding-bottom: 4px; }
+.fav-nav-item { padding-top: 5px; padding-bottom: 5px; }
 .fav-nav-thumb {
-  width: 21px; height: 29px; flex-shrink: 0;
+  width: 20px; height: 28px; flex-shrink: 0;
   object-fit: cover; display: block;
   border-radius: 2px;
   background: var(--light);
   box-shadow: 0 0 0 1px var(--border);
 }
 .fav-nav-dragging { opacity: 0.4; }
-.fav-nav-more { padding-top: 5px; padding-bottom: 5px; padding-left: 41px; font-size: 0.78rem; color: var(--muted); }
+.fav-nav-more { padding-top: 6px; padding-bottom: 6px; padding-left: 40px; font-size: 0.78rem; color: var(--muted); }
 
 /* Titres de section du menu : discrets, alignés sur les icônes des entrées (même marge
    gauche que .nav-item). */
 .nav-section-title {
-  padding: 14px 18px 4px;
-  font-size: 0.66rem; font-weight: 700;
-  text-transform: uppercase; letter-spacing: 0.08em;
+  padding: 10px 18px 6px;
+  font-size: 0.68rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.16em;
   color: var(--muted);
   white-space: nowrap; overflow: hidden;
 }
@@ -954,26 +960,13 @@ function fmtRelative(iso) {
   font-family: var(--font); text-align: left;
 }
 .nav-section-toggle:hover { color: var(--text); }
-.nav-section-chevron { width: 10px; height: 10px; font-size: 10px; opacity: 0; transition: opacity 0.12s, transform 0.15s; }
-.nav-section-head:hover .nav-section-chevron,
-.nav-section-toggle:focus-visible .nav-section-chevron,
-.nav-section-chevron-folded { opacity: 1; }
+.nav-section-toggle { justify-content: space-between; }
+.nav-section-chevron { width: 12px; height: 12px; font-size: 12px; opacity: 0.7; transition: opacity 0.12s, transform 0.15s; }
+.nav-section-head:hover .nav-section-chevron { opacity: 1; }
 .nav-section-chevron-folded { transform: rotate(-90deg); }
-.nav-section-add { margin-top: 10px; }
-
-/* Bouton « Importer » sous le logo. */
-.sidebar-cta { padding: 12px 8px 2px; flex-shrink: 0; }
-.sidebar-import-btn {
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-  height: 34px; border-radius: 6px;
-  background: var(--vermilion); color: #fff;
-  font-size: 0.82rem; font-weight: 600;
-  text-decoration: none;
-  transition: background 0.15s;
-}
-.sidebar-import-btn:hover { background: var(--vermilion-dark); color: #fff; text-decoration: none; }
-.sidebar-import-btn-active { box-shadow: 0 0 0 2px var(--sidebar-bg), 0 0 0 3.5px var(--vermilion); }
-.sidebar-import-icon { font-size: 16px; }
+.nav-section-add { margin-top: 4px; }
+/* Trait pleine largeur entre les blocs du menu (navigation, Favoris, Listes, Outils). */
+.nav-block-sep { height: 1px; background: var(--border); margin: 10px 0 8px; flex-shrink: 0; }
 
 /* Compte en bas du menu (bureau). */
 .sidebar-account { border-top: 1px solid var(--border); padding: 6px 8px; flex-shrink: 0; }
@@ -1198,7 +1191,8 @@ function fmtRelative(iso) {
 .smart-list-row-section::before, .smart-list-row-section::after { display: none; }
 .smart-list-row .nav-item { width: auto; margin-right: 0; }
 .smart-list-row-section .nav-inline-menu-wrap { margin-right: 8px; }
-.nav-icon-list { font-size: 16px; color: var(--muted); }
+.nav-icon-list { font-size: 17px; color: var(--muted); }
+.nav-count-list { margin-right: -4px; }
 
 
 /* Flyout "Smart list" en mode sidebar réduite — même chrome que les autres popovers de

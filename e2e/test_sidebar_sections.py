@@ -17,19 +17,23 @@ def test_sections_du_menu(page):
     page.reload()
     page.locator(".topbar").wait_for()
     sidebar = page.locator(".sidebar")
-    assert _titles(page) == ["BIBLIOTHÈQUE", "LISTES", "OUTILS"]
+    # Bloc de navigation principal sans titre, blocs séparés par un trait pleine largeur.
+    assert _titles(page) == ["LISTES", "OUTILS"]
+    assert sidebar.locator(".nav-block-sep").count() >= 2
     sidebar.screenshot(path="e2e/artifacts/sidebar-sections.png")
 
-    # Importer : bouton sous le logo, plus une entrée d'Outils.
-    assert sidebar.locator("[data-testid=sidebar-import]").count() == 1
-    assert sidebar.locator(".nav-item", has_text="Importer").count() == 0
+    # Importer : icône de la barre du haut, plus dans le menu de gauche.
+    assert page.locator(".topbar [data-testid=topbar-import]").count() == 1
+    assert sidebar.get_by_text("Importer").count() == 0
+    # Nombre de résultats affiché à côté de chaque liste.
+    assert sidebar.locator(".smart-list-row-section .nav-count-list").count() >= 1
 
-    # Entrées compactes en pastille, sans liseret.
+    # Entrées en pastille (~40 px), la page active cernée d'un fin contour.
     item = sidebar.locator(".nav-item", has_text="Accueil")
     box = item.bounding_box()
-    assert box["height"] <= 38
+    assert 36 <= box["height"] <= 42
     style = item.evaluate("e => [getComputedStyle(e).borderRadius, getComputedStyle(e).boxShadow]")
-    assert style[0] != "0px" and style[1] == "none"
+    assert style[0] != "0px" and style[1] != "none"
 
     # Section repliable, état mémorisé après rechargement.
     stats = sidebar.locator(".nav-item", has_text="Statistiques")
@@ -53,7 +57,7 @@ def test_sections_du_menu(page):
     page.locator(".topbar-toggle").click()
     page.locator(".sidebar.sidebar-collapsed").wait_for()
     assert page.locator(".sidebar .nav-section-title").count() == 0
-    assert page.locator(".sidebar-nav .nav-divider").count() >= 2
+    assert page.locator(".sidebar-nav .nav-block-sep").count() >= 2
     sidebar.locator(".smart-lists-toggle").click()
     assert in_viewport(page.locator(".smart-lists-flyout"))
     page.keyboard.press("Escape")
