@@ -29,6 +29,9 @@ def test_fiche_auteur(page):
         assert AUTEUR.upper() in head.inner_text().upper()
         assert "Scénariste et dessinateur" in head.inner_text()
         assert page.locator("[data-testid=author-series]").count() == 2
+        # Albums listés sous les séries ; plus de « lu » ni d'années (issue #38).
+        assert page.locator("[data-testid=profile-album]").count() == 2
+        assert " lu" not in head.inner_text() and "Albums parus" not in head.inner_text()
         page.locator(".author-main").screenshot(path="e2e/artifacts/fiche-auteur.png")
 
         # Collaborateur → sa propre fiche.
@@ -36,11 +39,10 @@ def test_fiche_auteur(page):
         page.wait_for_url("**/authors/Dessin%20Ami")
         assert "Dessinateur" in page.locator("[data-testid=author-head]").inner_text()
 
-        # « Voir ses albums » → page Albums filtrée.
-        page.get_by_role("button", name="Voir ses albums").click()
-        page.wait_for_url("**/books?**")
-        page.locator(".book-card").first.wait_for()
-        assert page.locator(".book-card").count() == 1
+        # Un album de la liste → sa fiche.
+        assert page.get_by_role("button", name="Voir ses albums").count() == 0
+        page.locator("[data-testid=profile-album]").first.click()
+        page.wait_for_url("**/tomes/*")
 
         # Fiche album : chaque nom crédité mène à sa fiche.
         goto(page, f"/tomes/{first['id']}")
@@ -95,7 +97,7 @@ def test_fiche_auteur_en_ligne(page):
         assert "Source :" not in page.locator(".author-main").inner_text()
         assert "Photo :" not in page.locator(".author-main").inner_text()
         # Boutons comme sur une série : « Éditer » + icônes.
-        assert page.get_by_role("button", name="Voir ses albums").is_visible()
+        assert "NAISSANCE" in cards.upper() and "\nNÉ\n" not in cards.upper()
         assert page.get_by_role("button", name="Actualiser depuis Wikipédia").is_visible()
         short = len(bio_box.locator(".author-bio-text").inner_text())
         bio_box.get_by_role("button", name="Lire la suite").click()
@@ -131,6 +133,7 @@ def test_fiche_auteur_en_ligne(page):
         box.wait_for()
         assert box.locator("#ae-wikipedia").input_value() == "https://fr.wikipedia.org/wiki/Akira_Toriyama"
         assert box.locator("#ae-birth").input_value() == "1955-04-05"
+        assert box.locator("#ae-gender").count() == 0  # plus de champ « Accord »
         box.locator("#ae-bio").fill("Biographie écrite à la main.")
         box.locator("#ae-bedetheque").fill("https://www.bedetheque.com/auteur-5837-BD-Toriyama-Akira.html")
         box.locator("#ae-photo").fill("")

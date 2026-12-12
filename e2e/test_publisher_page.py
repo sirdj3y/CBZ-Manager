@@ -50,7 +50,7 @@ def test_page_editeur(page):
         for txt in ("1922", "Belgique", "testeuses.example ↗", "Wikipédia ↗"):
             assert txt in cards, (txt, cards)
         assert page.locator("[data-testid=publisher-series]").count() == 1
-        assert page.get_by_role("button", name="Voir ses albums").is_visible()
+        assert page.locator("[data-testid=profile-album]").count() == 1
         page.locator(".pub-main").screenshot(path="e2e/artifacts/page-editeur.png")
 
         # Logo sur la page Auteurs (onglet Éditeurs) et dans la recherche.

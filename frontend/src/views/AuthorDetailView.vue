@@ -4,12 +4,13 @@
 // ligne (Wikipédia, issue #32 ; Bedetheque ensuite, issue #33) ou saisies à la main
 // (« Éditer la fiche », issue #34). Initiales sans photo.
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import AppLayout from '../components/layout/AppLayout.vue'
 import SkeletonCards from '../components/ui/SkeletonCards.vue'
 import SvgIcon from '../components/SvgIcon.vue'
 import AppDialog from '../components/ui/AppDialog.vue'
 import Hint from '../components/ui/Hint.vue'
+import AlbumMiniGrid from '../components/library/AlbumMiniGrid.vue'
 import { useTomesStore } from '../stores/tomes'
 import { useLibraryStore } from '../stores/library'
 import { useAuthStore } from '../stores/auth'
@@ -21,7 +22,6 @@ import { lifeYears, ageAt, formatPartialDate } from '../utils/authorDates'
 import { truncateForReadMore } from '../utils/text'
 
 const route = useRoute()
-const router = useRouter()
 const tomesStore = useTomesStore()
 const library = useLibraryStore()
 
@@ -66,13 +66,12 @@ const bioShort = computed(() => truncateForReadMore(online.value?.bio || '', 420
 const bioTruncated = computed(() => bioShort.value !== (online.value?.bio || ''))
 
 // Cartes d'info, comme sur une série : naissance, décès ou âge, nationalité, fiche externe.
-const fem = computed(() => (online.value?.gender === 'f' ? 'e' : ''))
 const cards = computed(() => {
   const o = found.value ? online.value : null
   if (!o) return null
   const age = ageAt(o.birth_date, o.death_date || null)
-  const out = [{ label: `Né${fem.value}`, value: formatPartialDate(o.birth_date) || '—', sub: o.birth_place || '' }]
-  if (o.death_date) out.push({ label: `Mort${fem.value}`, value: formatPartialDate(o.death_date), sub: age !== null ? `à ${age} ans` : '' })
+  const out = [{ label: 'Naissance', value: formatPartialDate(o.birth_date) || '—', sub: o.birth_place || '' }]
+  if (o.death_date) out.push({ label: 'Mort', value: formatPartialDate(o.death_date), sub: age !== null ? `à ${age} ans` : '' })
   else out.push({ label: 'Âge', value: age !== null ? `${age} ans` : '—', sub: '' })
   out.push({ label: 'Nationalité', value: o.country || '—', sub: '' })
   return out
@@ -156,11 +155,6 @@ async function saveEdit() {
 const initials = computed(() => profile.value.name
   .split(/[\s-]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''))
 
-const yearsLabel = computed(() => {
-  const y = profile.value.years
-  if (!y) return ''
-  return y.from === y.to ? `Albums parus en ${y.from}` : `Albums parus de ${y.from} à ${y.to}`
-})
 
 function seriesRole(s) {
   if (s.writer && s.penciller) return 'Scénario et dessin'
@@ -171,10 +165,6 @@ function plural(n, word) {
   return `${n} ${word}${n > 1 ? 's' : ''}`
 }
 
-function openAlbums() {
-  const n = profile.value.name
-  router.push({ path: '/books', query: { writer: n, penciller: n } })
-}
 </script>
 
 <template>
@@ -210,22 +200,11 @@ function openAlbums() {
               <span>{{ plural(profile.series.length, 'série') }}</span>
               <span class="author-dot">·</span>
               <span>{{ plural(profile.albumCount, 'album') }}</span>
-              <span class="author-dot">·</span>
-              <span>{{ profile.readCount }} lu{{ profile.readCount > 1 ? 's' : '' }}</span>
-              <template v-if="yearsLabel">
-                <span class="author-dot">·</span>
-                <span>{{ yearsLabel }}</span>
-              </template>
             </p>
             <div v-if="profile.albumCount" class="author-actions">
               <button v-if="canEdit" class="hero-btn hero-btn-primary" @click="openEdit">
                 <SvgIcon name="edit" class="btn-icon-svg" /> Éditer
               </button>
-              <Hint label="Voir ses albums">
-                <button class="hero-btn hero-btn-outline hero-btn-icon" @click="openAlbums">
-                  <SvgIcon name="comic" style="font-size:15px" />
-                </button>
-              </Hint>
               <Hint v-if="canRefresh" label="Actualiser depuis Wikipédia">
                 <button class="hero-btn hero-btn-outline hero-btn-icon" :disabled="refreshing" @click="refreshOnline">
                   <SvgIcon name="refresh" style="font-size:15px" :class="{ 'author-spin': refreshing }" />
@@ -263,10 +242,6 @@ function openAlbums() {
         </template>
         <p v-else-if="profile.albumCount && online?.status === 'unavailable'" class="author-online-hint">
           Wikipédia ne répond pas pour le moment : la fiche sera cherchée à la prochaine visite.
-        </p>
-        <p v-else-if="profile.albumCount && online?.status === 'not_found' && canEdit" class="author-online-hint">
-          Aucune fiche trouvée en ligne.
-          <button class="author-readmore" @click="openEdit">Éditer la fiche</button>
         </p>
 
         <AppDialog v-if="editOpen" title="Éditer la fiche" :close-on-outside-click="false" @close="editOpen = false">
@@ -313,14 +288,6 @@ function openAlbums() {
                 <label class="form-label" for="ae-native">Nom d'origine</label>
                 <input id="ae-native" v-model="form.native_name" class="form-control" />
               </div>
-              <div>
-                <label class="form-label" for="ae-gender">Accord</label>
-                <select id="ae-gender" v-model="form.gender" class="form-control">
-                  <option value="">Non précisé</option>
-                  <option value="m">Né, mort</option>
-                  <option value="f">Née, morte</option>
-                </select>
-              </div>
             </div>
             <p class="author-edit-help">Dates : année seule, année et mois, ou date complète. Une fiche éditée n'est plus remplacée par une recherche automatique.</p>
 
@@ -350,10 +317,15 @@ function openAlbums() {
                 <div class="author-series-info">
                   <p class="author-series-name">{{ s.name }}</p>
                   <p class="author-series-role">{{ seriesRole(s) }}</p>
-                  <p class="author-series-count">{{ plural(s.albums, 'album') }} · {{ s.read }} lu{{ s.read > 1 ? 's' : '' }}</p>
+                  <p class="author-series-count">{{ plural(s.albums, 'album') }}</p>
                 </div>
               </router-link>
             </div>
+          </section>
+
+          <section class="author-section">
+            <h2 class="author-section-title">Albums</h2>
+            <AlbumMiniGrid :albums="profile.albums" />
           </section>
 
           <section v-if="profile.collaborators.length" class="author-section">

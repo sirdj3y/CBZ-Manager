@@ -52,6 +52,7 @@ export function buildPublisherProfile(name, tomes, seriesList = []) {
   const displayName = [...spellings.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || name
   return {
     name: displayName,
+    albums,
     albumCount: albums.length,
     readCount,
     years: years.length ? { from: Math.min(...years), to: Math.max(...years) } : null,

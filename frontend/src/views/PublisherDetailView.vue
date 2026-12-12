@@ -3,12 +3,13 @@
 // de la bibliothèque (séries, lectures, années, auteurs publiés), plus logo, site web et
 // description récupérés en ligne (Wikipédia/Wikidata) ou saisis à la main (« Éditer »).
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import AppLayout from '../components/layout/AppLayout.vue'
 import SkeletonCards from '../components/ui/SkeletonCards.vue'
 import SvgIcon from '../components/SvgIcon.vue'
 import AppDialog from '../components/ui/AppDialog.vue'
 import Hint from '../components/ui/Hint.vue'
+import AlbumMiniGrid from '../components/library/AlbumMiniGrid.vue'
 import { useTomesStore } from '../stores/tomes'
 import { useLibraryStore } from '../stores/library'
 import { useAuthStore } from '../stores/auth'
@@ -21,7 +22,6 @@ import { formatPartialDate } from '../utils/authorDates'
 import { truncateForReadMore } from '../utils/text'
 
 const route = useRoute()
-const router = useRouter()
 const tomesStore = useTomesStore()
 const library = useLibraryStore()
 const authStore = useAuthStore()
@@ -132,16 +132,8 @@ async function saveEdit() {
 
 const initials = computed(() => profile.value.name
   .split(/[\s-]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''))
-const yearsLabel = computed(() => {
-  const y = profile.value.years
-  if (!y) return ''
-  return y.from === y.to ? `Albums parus en ${y.from}` : `Albums parus de ${y.from} à ${y.to}`
-})
 function plural(n, word) {
   return `${n} ${word}${n > 1 ? 's' : ''}`
-}
-function openAlbums() {
-  router.push({ path: '/books', query: { publisher: profile.value.name } })
 }
 </script>
 
@@ -172,22 +164,11 @@ function openAlbums() {
               <span>{{ plural(profile.series.length, 'série') }}</span>
               <span class="pub-dot">·</span>
               <span>{{ plural(profile.albumCount, 'album') }}</span>
-              <span class="pub-dot">·</span>
-              <span>{{ profile.readCount }} lu{{ profile.readCount > 1 ? 's' : '' }}</span>
-              <template v-if="yearsLabel">
-                <span class="pub-dot">·</span>
-                <span>{{ yearsLabel }}</span>
-              </template>
             </p>
             <div v-if="profile.albumCount" class="pub-actions">
               <button v-if="canEdit" class="hero-btn hero-btn-primary" @click="openEdit">
                 <SvgIcon name="edit" class="btn-icon-svg" /> Éditer
               </button>
-              <Hint label="Voir ses albums">
-                <button class="hero-btn hero-btn-outline hero-btn-icon" @click="openAlbums">
-                  <SvgIcon name="comic" style="font-size:15px" />
-                </button>
-              </Hint>
               <Hint v-if="canRefresh" label="Actualiser depuis Wikipédia">
                 <button class="hero-btn hero-btn-outline hero-btn-icon" :disabled="refreshing" @click="refreshOnline">
                   <SvgIcon name="refresh" style="font-size:15px" :class="{ 'pub-spin': refreshing }" />
@@ -234,10 +215,6 @@ function openAlbums() {
         </template>
         <p v-else-if="profile.albumCount && online?.status === 'unavailable'" class="pub-online-hint">
           Wikipédia ne répond pas pour le moment : la fiche sera cherchée à la prochaine visite.
-        </p>
-        <p v-else-if="profile.albumCount && online?.status === 'not_found' && canEdit" class="pub-online-hint">
-          Aucune fiche trouvée en ligne.
-          <button class="pub-readmore" @click="openEdit">Éditer la fiche</button>
         </p>
 
         <AppDialog v-if="editOpen" title="Éditer la fiche" :close-on-outside-click="false" @close="editOpen = false">
@@ -296,10 +273,15 @@ function openAlbums() {
                 </div>
                 <div class="pub-series-info">
                   <p class="pub-series-name">{{ s.name }}</p>
-                  <p class="pub-series-count">{{ plural(s.albums, 'album') }} · {{ s.read }} lu{{ s.read > 1 ? 's' : '' }}</p>
+                  <p class="pub-series-count">{{ plural(s.albums, 'album') }}</p>
                 </div>
               </router-link>
             </div>
+          </section>
+
+          <section class="pub-section">
+            <h2 class="pub-section-title">Albums</h2>
+            <AlbumMiniGrid :albums="profile.albums" />
           </section>
 
           <section v-if="profile.authors.length" class="pub-section">
