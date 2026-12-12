@@ -2,7 +2,8 @@
 # chemin du projet : /volume1/docker/cbz-manager
 #
 # L'image est construite par GitHub Actions à chaque push sur main et publiée sur GHCR.
-# Watchtower vérifie toutes les 5 minutes et redémarre cbz-manager sur la nouvelle image.
+# Watchtower redémarre cbz-manager sur la nouvelle image : déclenché après chaque publication
+# (scripts/watchtower-update.sh), avec une vérification de secours toutes les 6 h.
 # Prérequis (une fois, en SSH) : sudo docker login ghcr.io -u sirdj3y  (token classic read:packages)
 # puis copier les identifiants hors de /root, que les mises à jour de DSM peuvent effacer :
 #   sudo cp /root/.docker/config.json /volume1/docker/cbz-manager/ghcr-config.json
@@ -41,8 +42,17 @@ services:
       # Identifiants GHCR (copie du docker login, voir en tête) : hors de /root, qu'une mise à
       # jour de DSM a déjà effacé (« Bind mount failed: '/root/.docker/config.json' does not exist »).
       - /volume1/docker/cbz-manager/ghcr-config.json:/config.json:ro
+    # API de déclenchement, réseau local uniquement : pas de règle de reverse proxy, pas de
+    # redirection de port sur la box. Appelée après chaque publication d'image
+    # (scripts/watchtower-update.sh), au lieu de vérifier GHCR toutes les 5 minutes.
+    ports:
+      - "18080:8080"
     environment:
       - TZ=Europe/Paris
       - WATCHTOWER_LABEL_ENABLE=true   # ne surveille que les conteneurs étiquetés (pas tout le NAS)
-      - WATCHTOWER_POLL_INTERVAL=300
       - WATCHTOWER_CLEANUP=true        # supprime l'ancienne image après mise à jour
+      - WATCHTOWER_HTTP_API_UPDATE=true
+      - WATCHTOWER_HTTP_API_TOKEN=REMPLACER_PAR_LE_JETON   # jeton réel : jamais dans le dépôt
+      # Vérification de secours toutes les 6 h, si le déclenchement n'a pas été fait
+      - WATCHTOWER_HTTP_API_PERIODIC_POLLS=true
+      - WATCHTOWER_POLL_INTERVAL=21600

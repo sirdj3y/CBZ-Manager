@@ -157,7 +157,7 @@ L'image est construite par GitHub Actions et publiée sur GHCR (`ghcr.io/sirdj3y
 | `main` | `:latest` + `:<version>` | production |
 | `develop` | `:preprod` | préproduction (port 5174, bibliothèque de test) |
 
-Sur le NAS, Container Manager → **Projet → Créer**, avec `docker-compose.synology.yml` (prod, inclut Watchtower) ou `docker-compose.preprod.synology.yml` (préprod). Watchtower vérifie toutes les 5 minutes et redémarre l'app sur la nouvelle image.
+Sur le NAS, Container Manager → **Projet → Créer**, avec `docker-compose.synology.yml` (prod, inclut Watchtower) ou `docker-compose.preprod.synology.yml` (préprod). Watchtower redémarre l'app sur la nouvelle image : déclenché depuis le réseau local par `scripts/watchtower-update.sh` une fois l'image publiée (API HTTP de Watchtower, port 18080, jeton dans `WATCHTOWER_HTTP_API_TOKEN`), avec une vérification de secours toutes les 6 heures.
 
 Prérequis, une fois en SSH : `sudo docker login ghcr.io -u <utilisateur>` avec un token GitHub *classic* `read:packages` (l'onglet Registre de Container Manager ne sait pas dialoguer avec ghcr.io, c'est normal), puis copier les identifiants là où Watchtower les lit, hors de `/root` qu'une mise à jour de DSM peut effacer : `sudo cp /root/.docker/config.json /volume1/docker/cbz-manager/ghcr-config.json && sudo chmod 600 /volume1/docker/cbz-manager/ghcr-config.json`.
 

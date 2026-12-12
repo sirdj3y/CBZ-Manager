@@ -34,10 +34,11 @@ CI runs unit tests and e2e before every image build (`.github/workflows/docker.y
 
 ### Docker (production — Synology DS423+)
 Images are built by GitHub Actions (`.github/workflows/docker.yml`, linux/amd64 — DS423+ is Intel x86_64) and published to GHCR — no more local `buildx` + `docker save` to `.tar.gz`:
-- push to `main` → `ghcr.io/sirdj3y/cbz-manager:latest` + `:<VERSION>` → **production**, pulled automatically by Watchtower on the NAS within ~5 min
+- push to `main` → `ghcr.io/sirdj3y/cbz-manager:latest` + `:<VERSION>` → **production**, pulled by Watchtower on the NAS
 - push to `develop` → `:preprod` → **preprod** container on the NAS (port 5174, own empty data, dedicated test library `/volume1/divers/BD-preprod`, read-write)
 - other branches / PRs → build only (checks the Dockerfile), nothing published
 - `*.md`, `docker-compose*.yml` changes don't trigger a build
+- **Watchtower doesn't poll every 5 min any more** (hundreds of GHCR requests a day): once the CI run of a push to `main` or `develop` is green, run `scripts/watchtower-update.sh` from the Mac (LAN only, Watchtower HTTP API on NAS port 18080, token in `~/.config/cbz-manager/watchtower-token`, never in the repo). A fallback poll every 6 h catches a forgotten trigger. Updates every labelled container (prod and preprod).
 
 NAS projects (Container Manager → Projet): `/volume1/docker/cbz-manager` (`docker-compose.synology.yml`, includes Watchtower) and `/volume1/docker/cbz-manager-preprod` (`docker-compose.preprod.synology.yml`). The NAS pulls GHCR with `sudo docker login ghcr.io` credentials (`/root/.docker/config.json`, classic token `read:packages`); Watchtower reads a copy at `/volume1/docker/cbz-manager/ghcr-config.json`, because DSM updates can wipe `/root/.docker/` — Container Manager's Registre tab can't talk to ghcr.io, that's expected.
 
