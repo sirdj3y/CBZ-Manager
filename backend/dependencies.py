@@ -25,13 +25,13 @@ async def auth_required(request: Request, db: AsyncSession = Depends(get_db)):
     en cache reproduirait la classe de bug déjà corrigée sur secret_key."""
     # Import différé : évite un cycle (services.auth -> models.db_models -> database,
     # et dependencies est importé très tôt par la quasi-totalité des routers).
-    from .services.auth import get_secret_key, verify_session_token, get_user_by_id, SESSION_COOKIE_NAME
+    from .services.auth import get_secret_key, verify_session_token, get_user_by_id, read_session_cookie
 
-    token = request.cookies.get(SESSION_COOKIE_NAME)
+    secret_key = await get_secret_key(db)
+    token, _legacy = read_session_cookie(request, secret_key)
     if not token:
         raise HTTPException(status_code=401, detail="Authentification requise")
 
-    secret_key = await get_secret_key(db)
     payload = verify_session_token(token, secret_key)
     if payload is None:
         raise HTTPException(status_code=401, detail="Session invalide ou expirée")

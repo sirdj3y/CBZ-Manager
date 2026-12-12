@@ -175,7 +175,7 @@ async def login_verify(body: LoginVerifyIn, request: Request, response: Response
     passkey.last_used_at = utcnow()
     secret_key = await auth_service.get_secret_key(db)
     token = auth_service.create_session_token(user.id, user.token_version, secret_key)
-    response.set_cookie(auth_service.SESSION_COOKIE_NAME, token, **_cookie_kwargs(request))
+    await auth_service.set_session_cookie(response, db, token, **_cookie_kwargs(request))
     await activity_log(db, "login", f"Connexion par passkey : utilisateur « {user.username} »", status="ok", user=user, ip=ip)
     await db.commit()
     return await _status(db, user)

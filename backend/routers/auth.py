@@ -125,27 +125,32 @@ async def _status(db: AsyncSession, user: User) -> AuthStatus:
     )
 
 
-async def _verify_token(request: Request, db: AsyncSession) -> User | None:
+async def _verify_token(request: Request, db: AsyncSession) -> tuple[User | None, str | None, bool]:
     """Résout l'utilisateur courant à partir du cookie sans lever d'exception — utilisé par
-    /me, qui doit répondre authenticated=False plutôt qu'une 401 en cas d'échec."""
-    token = request.cookies.get(auth_service.SESSION_COOKIE_NAME)
-    if not token:
-        return None
+    /me, qui doit répondre authenticated=False plutôt qu'une 401 en cas d'échec. Retourne
+    aussi le jeton et s'il a été lu sous l'ancien nom de cookie (migration, voir /me)."""
     secret_key = await auth_service.get_secret_key(db)
+    token, legacy = auth_service.read_session_cookie(request, secret_key)
+    if not token:
+        return None, None, False
     payload = auth_service.verify_session_token(token, secret_key)
     if payload is None:
-        return None
+        return None, None, False
     user = await auth_service.get_user_by_id(db, payload["user_id"])
     if user is None or user.token_version != payload["tv"]:
-        return None
-    return user
+        return None, None, False
+    return user, token, legacy
 
 
 @router.get("/me", response_model=AuthStatus)
-async def me(request: Request, db: AsyncSession = Depends(get_db)):
-    user = await _verify_token(request, db)
+async def me(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    user, token, legacy = await _verify_token(request, db)
     if user is None:
         return AuthStatus(authenticated=False)
+    if legacy:
+        # Session ouverte sous l'ancien nom commun : reprise sous le nom propre à l'instance,
+        # sans reconnexion.
+        await auth_service.set_session_cookie(response, db, token, drop_legacy=True, **_cookie_kwargs(request))
     return await _status(db, user)
 
 
@@ -166,15 +171,17 @@ async def login(body: LoginIn, request: Request, response: Response, db: AsyncSe
 
     secret_key = await auth_service.get_secret_key(db)
     token = auth_service.create_session_token(user.id, user.token_version, secret_key)
-    response.set_cookie(auth_service.SESSION_COOKIE_NAME, token, **_cookie_kwargs(request))
+    await auth_service.set_session_cookie(response, db, token, **_cookie_kwargs(request))
     await activity_log(db, "login", f"Connexion réussie : utilisateur « {user.username} »", status="ok", user=user, ip=ip)
     await db.commit()
     return await _status(db, user)
 
 
 @router.post("/logout")
-async def logout(response: Response):
-    response.delete_cookie(auth_service.SESSION_COOKIE_NAME, path="/")
+async def logout(response: Response, db: AsyncSession = Depends(get_db)):
+    secret_key = await auth_service.get_secret_key(db)
+    response.delete_cookie(auth_service.session_cookie_name(secret_key), path="/")
+    response.delete_cookie(auth_service.LEGACY_SESSION_COOKIE_NAME, path="/")
     return {"ok": True}
 
 
@@ -211,7 +218,7 @@ async def update_credentials(
 
     secret_key = await auth_service.get_secret_key(db)
     token = auth_service.create_session_token(current_user.id, current_user.token_version, secret_key)
-    response.set_cookie(auth_service.SESSION_COOKIE_NAME, token, **_cookie_kwargs(request))
+    await auth_service.set_session_cookie(response, db, token, **_cookie_kwargs(request))
     return await _status(db, current_user)
 
 

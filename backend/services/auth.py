@@ -8,6 +8,7 @@ get_secret_key) : l'invalidation par utilisateur passe par User.token_version, p
 rotation de cette clé qui invaliderait tout le monde à la fois.
 """
 import asyncio
+import hashlib
 import json
 import secrets
 from datetime import datetime
@@ -19,7 +20,36 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..models.db_models import AuthConfig, User, UserTomeData, Profile
 from ..clock import utcnow
 
-SESSION_COOKIE_NAME = "cbz_session"
+# Ancien nom, commun à toutes les instances : la prod et la préprod servies sur la même
+# adresse (ports différents) partageaient ce cookie, chaque connexion à l'une déconnectait
+# l'autre (le navigateur ne distingue pas les cookies par port). Encore lu, le temps que les
+# sessions existantes migrent vers le nom propre à l'instance (voir /api/auth/me).
+LEGACY_SESSION_COOKIE_NAME = "cbz_session"
+
+
+def session_cookie_name(secret_key: str) -> str:
+    """Nom du cookie de session propre à l'instance, dérivé de sa clé de signature (empreinte
+    tronquée, ne révèle rien de la clé)."""
+    return "cbz_session_" + hashlib.sha256(f"cookie-name:{secret_key}".encode()).hexdigest()[:10]
+
+
+def read_session_cookie(request, secret_key: str) -> tuple[str | None, bool]:
+    """(jeton, lu sous l'ancien nom ?) : le nom propre à l'instance d'abord, sinon l'ancien."""
+    token = request.cookies.get(session_cookie_name(secret_key))
+    if token:
+        return token, False
+    return request.cookies.get(LEGACY_SESSION_COOKIE_NAME), True
+
+
+async def set_session_cookie(response, db, token: str, *, drop_legacy: bool = False, **cookie_kwargs) -> None:
+    """Pose le cookie sous le nom de l'instance. drop_legacy : efface aussi l'ancien cookie
+    commun, seulement quand c'est le sien qu'on reprend (voir /me) : à une simple connexion,
+    il peut appartenir à l'autre instance, pas encore mise à jour, et l'effacer la
+    déconnecterait."""
+    secret_key = await get_secret_key(db)
+    response.set_cookie(session_cookie_name(secret_key), token, **cookie_kwargs)
+    if drop_legacy:
+        response.delete_cookie(LEGACY_SESSION_COOKIE_NAME, path="/")
 SESSION_MAX_AGE = 60 * 60 * 24 * 30  # 30 jours
 _SALT = "cbz-session"
 
