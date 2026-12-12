@@ -236,15 +236,34 @@ watch(featuredSeries, () => { heroBannerError.value = false })
 const heroBannerUrl = computed(() => featuredSeries.value?.hero_background_version > 0 && !heroBannerError.value
   ? libraryApi.heroImageUrl(featuredSeries.value.id, 'background', featuredSeries.value.hero_background_version)
   : null)
-// Repli sur une illustration fixe (pas de dégradé cette fois) quand la série n'a pas encore
-// de fond fourni — voir divers/Assets/default-bg.webp. Toujours affiché en fond (.home-hero-bg,
-// image locale déjà dans le bundle donc jamais de délai perceptible) : le fond spécifique à la
-// série, lui, doit être téléchargé sur le réseau et se pose PAR-DESSUS en fondu une fois chargé
-// (voir .home-hero-bg-img/heroBannerLoaded) — sans ce calque séparé, le changement d'URL de
-// arrière-plan CSS remplaçait le défaut par du vide le temps du téléchargement, perçu comme un
-// bref flash "fond par défaut puis fond réel" plutôt qu'une transition volontaire.
-const heroBannerLoaded = ref(false)
-watch(heroBannerUrl, () => { heroBannerLoaded.value = false })
+// Fond affiché : celui de la série, ou l'illustration par défaut (divers/Assets/default-bg.webp,
+// dans le bundle) si elle n'en a pas. Calques empilés : le nouveau fond se charge AU-DESSUS de
+// l'ancien et n'apparaît (fondu) qu'une fois prêt, l'ancien est retiré ensuite. Avant, le
+// défaut restait toujours dessous et réapparaissait le temps du téléchargement, à chaque
+// slide : on voyait passer le fond de « One shot » (série sans fond, donc le défaut) avant
+// celui de la bonne série. Sous les calques, la teinte sombre du squelette.
+const heroBgTarget = computed(() => featuredTome.value ? (heroBannerUrl.value || defaultHeroBg) : null)
+const heroBgLayers = ref([])
+let heroBgLayerId = 0
+watch(heroBgTarget, (url) => {
+  if (!url || heroBgLayers.value.at(-1)?.url === url) return
+  // Au plus deux calques : celui affiché et celui qui se charge (un slide sauté avant la fin
+  // de son chargement est remplacé).
+  const shown = heroBgLayers.value.filter(l => l.loaded).slice(-1)
+  heroBgLayers.value = [...shown, { id: ++heroBgLayerId, url, loaded: false }]
+}, { immediate: true })
+function onHeroBgLoad(layer) {
+  layer.loaded = true
+  // Fin du fondu (0.4s) : les calques en dessous ne servent plus.
+  setTimeout(() => {
+    const idx = heroBgLayers.value.findIndex(l => l.id === layer.id)
+    if (idx > 0) heroBgLayers.value = heroBgLayers.value.slice(idx)
+  }, 450)
+}
+function onHeroBgLayerError(layer) {
+  heroBgLayers.value = heroBgLayers.value.filter(l => l.id !== layer.id)
+  if (layer.url !== defaultHeroBg) onHeroBgError()  // retombe sur le défaut
+}
 
 function onHeroBgError() { heroBannerError.value = true }
 
@@ -295,22 +314,19 @@ const totalAlbums = computed(() => library.series.reduce((s, x) => s + (x.tome_c
         @mouseleave="startHeroAutoplay"
       >
         <div class="home-hero-bg-clip">
-          <!-- Fond par défaut (image locale du bundle, jamais de délai réseau) — reste
-               visible tant que le fond spécifique à la série n'est pas chargé. -->
-          <div class="home-hero-bg" :style="{ backgroundImage: `url(${defaultHeroBg})` }"></div>
-          <!-- Fond spécifique à la série, en fondu par-dessus une fois chargé (voir
-               heroBannerLoaded) plutôt qu'un remplacement brutal de background-image CSS, qui
-               laissait un vide/flash le temps du téléchargement. -->
+          <!-- Fonds empilés, le plus récent au-dessus, visible une fois chargé (voir
+               heroBgLayers) : jamais de passage par un autre fond entre deux slides. -->
           <img
-            v-if="heroBannerUrl"
-            :key="heroBannerUrl"
-            :src="heroBannerUrl"
+            v-for="layer in heroBgLayers"
+            :key="layer.id"
+            :src="layer.url"
             alt=""
             aria-hidden="true"
             class="home-hero-bg-img"
-            :class="{ 'home-hero-bg-img-loaded': heroBannerLoaded }"
-            @load="heroBannerLoaded = true"
-            @error="onHeroBgError"
+            :class="{ 'home-hero-bg-img-loaded': layer.loaded }"
+            :data-bg="layer.url === defaultHeroBg ? 'default' : 'series'"
+            @load="onHeroBgLoad(layer)"
+            @error="onHeroBgLayerError(layer)"
           >
           <div class="home-hero-bg-fade"></div>
         </div>
@@ -674,14 +690,13 @@ const totalAlbums = computed(() => library.series.reduce((s, x) => s + (x.tome_c
   display: flex; align-items: center; gap: 32px;
   padding: 0 40px 0 64px;
 }
-.home-hero-bg-clip { position: absolute; inset: 0; border-radius: 16px; overflow: hidden; }
+.home-hero-bg-clip { position: absolute; inset: 0; border-radius: 16px; overflow: hidden; background: #2a231c; }
 /* Toute la carte couverte, sans déformer l'image (cover recadre au besoin, contrairement à
    100% 100% essayé juste avant qui l'étirait). Flou essayé puis retiré : plus nécessaire
    maintenant que les fonds sont préparés en 1600×400 (voir échange avec l'utilisateur), le
    voile noir ci-dessous suffit pour la lisibilité du texte. */
-.home-hero-bg { position: absolute; inset: 0; background-size: cover; background-position: center; background-repeat: no-repeat; }
-/* Fondu du fond spécifique à la série par-dessus le défaut (voir heroBannerLoaded) — même
-   cadrage que .home-hero-bg (object-fit/position miroir de background-size/position). */
+/* Calques de fond (voir heroBgLayers) : le plus récent apparaît en fondu par-dessus l'ancien
+   une fois chargé. */
 .home-hero-bg-img {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
@@ -802,7 +817,6 @@ const totalAlbums = computed(() => library.series.reduce((s, x) => s + (x.tome_c
      à droite (partie laissée découverte sur desktop) : cadrage décalé vers la droite plutôt
      que centré. Le voile « de gauche à droite » du desktop ne convient plus (le texte occupe
      toute la largeur) : voile vertical, plus sombre en bas sous le texte et les boutons. */
-  .home-hero-bg { background-position: 75% center; }
   .home-hero-bg-img { object-position: 75% center; }
   .home-hero-bg-fade {
     background: linear-gradient(to bottom, rgba(26,20,14,.45) 0%, rgba(26,20,14,.78) 45%, rgba(26,20,14,.94) 100%);
