@@ -38,3 +38,6 @@ def test_avatars_predefinis_dans_la_carte(phone):
     for btn in grid.locator(".preset-btn").all():
         b = btn.bounding_box()
         assert b["x"] + b["width"] <= card["x"] + card["width"], "un avatar dépasse de la carte"
+    # Toujours sur 2 lignes, quel que soit le nombre d'avatars.
+    rows = {round(btn.bounding_box()["y"]) for btn in grid.locator(".preset-btn").all()}
+    assert len(rows) == 2

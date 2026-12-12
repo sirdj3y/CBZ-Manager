@@ -206,7 +206,7 @@ async function saveUsername() {
             </div>
           </div>
 
-          <div v-if="presets.length" class="preset-grid">
+          <div v-if="presets.length" class="preset-grid" :style="{ '--preset-cols': Math.ceil(presets.length / 2) }">
             <Hint v-for="n in presets" :key="n" label="Utiliser cet avatar">
               <button
                 type="button" class="preset-btn"
@@ -376,9 +376,10 @@ async function saveUsername() {
 .avatar-actions { display: flex; align-items: center; gap: 8px; }
 
 .preset-grid {
-  /* 5 colonnes de 56 px au plus, qui rétrécissent sur un écran étroit (iPhone : la carte n'a
-     que ~290 px, les colonnes fixes débordaient). */
-  display: grid; grid-template-columns: repeat(5, minmax(0, 56px));
+  /* Toujours sur 2 lignes : autant de colonnes que la moitié des avatars (--preset-cols),
+     de 56 px au plus, qui rétrécissent sur un écran étroit (iPhone : la carte n'a que
+     ~290 px, des colonnes fixes débordaient). */
+  display: grid; grid-template-columns: repeat(var(--preset-cols, 5), minmax(0, 56px));
   gap: clamp(8px, 3vw, 18px);
   margin-top: 16px; padding-top: 16px;
   border-top: 1px solid var(--border);
