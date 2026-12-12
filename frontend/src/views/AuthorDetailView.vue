@@ -1,14 +1,24 @@
 <script setup>
 // Fiche auteur (issue #31) : construite à partir des albums de la bibliothèque (rôles,
-// séries, lectures, années, collaborateurs). Photo, dates et biographie viendront de
-// Wikipédia puis de Bedetheque (issues #32, #33) ; en attendant, initiales à la place de la photo.
-import { computed, onMounted } from 'vue'
+// séries, lectures, années, collaborateurs), plus photo, dates et biographie récupérées en
+// ligne (Wikipédia, issue #32 ; Bedetheque ensuite, issue #33). Initiales sans photo.
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '../components/layout/AppLayout.vue'
 import SkeletonCards from '../components/ui/SkeletonCards.vue'
+import SvgIcon from '../components/SvgIcon.vue'
+import AppDialog from '../components/ui/AppDialog.vue'
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from '@/components/shadcn/dropdown-menu'
 import { useTomesStore } from '../stores/tomes'
 import { useLibraryStore } from '../stores/library'
+import { useAuthStore } from '../stores/auth'
+import { useNotificationStore } from '../stores/notifications'
+import { authorsApi } from '../api/authors'
 import { buildAuthorProfile, authorPath } from '../utils/authorProfile'
+import { lifeYears, lifeDetails } from '../utils/authorDates'
+import { truncateForReadMore } from '../utils/text'
 
 const route = useRoute()
 const router = useRouter()
@@ -21,6 +31,79 @@ onMounted(() => {
 
 const requestedName = computed(() => String(route.params.name || ''))
 const profile = computed(() => buildAuthorProfile(requestedName.value, tomesStore.tomes, library.series))
+
+// ── Fiche en ligne (photo, dates, biographie) ──
+const authStore = useAuthStore()
+const notif = useNotificationStore()
+const canEdit = computed(() => authStore.hasPermission('library.metadata_edit'))
+const online = ref(null)        // réponse de /api/authors/profile
+const onlineLoading = ref(false)
+const bioExpanded = ref(false)
+const photoBroken = ref(false)
+
+async function loadOnline() {
+  online.value = null
+  bioExpanded.value = false
+  photoBroken.value = false
+  onlineLoading.value = true
+  const asked = requestedName.value
+  try {
+    const { data } = await authorsApi.profile(asked)
+    if (asked === requestedName.value) online.value = data
+  } catch {
+    if (asked === requestedName.value) online.value = null  // auteur absent : pas de fiche
+  } finally {
+    if (asked === requestedName.value) onlineLoading.value = false
+  }
+}
+onMounted(loadOnline)
+watch(requestedName, loadOnline)
+
+const found = computed(() => online.value?.status === 'found')
+const photoUrl = computed(() => (found.value && !photoBroken.value ? online.value.photo_url : null))
+const years = computed(() => (found.value ? lifeYears(online.value) : ''))
+const details = computed(() => (found.value ? lifeDetails(online.value) : []))
+const bioShort = computed(() => truncateForReadMore(online.value?.bio || '', 420))
+const bioTruncated = computed(() => bioShort.value !== (online.value?.bio || ''))
+const sourceLabel = computed(() => (online.value?.source === 'bedetheque' ? 'Bedetheque' : 'Wikipédia'))
+
+const menuOpen = ref(false)
+const refreshing = ref(false)
+async function refreshOnline() {
+  refreshing.value = true
+  try {
+    const { data } = await authorsApi.refresh(profile.value.name)
+    online.value = data
+    photoBroken.value = false
+    notif.success(data.status === 'found' ? 'Fiche actualisée' : 'Aucune fiche trouvée en ligne')
+  } catch (e) {
+    notif.error(e.response?.data?.detail || "Impossible d'actualiser la fiche")
+  } finally {
+    refreshing.value = false
+  }
+}
+
+const sourceDialog = ref(false)
+const sourceUrl = ref('')
+const savingSource = ref(false)
+function openSourceDialog() {
+  sourceUrl.value = online.value?.source === 'wikipedia' ? (online.value.source_url || '') : ''
+  sourceDialog.value = true
+}
+async function saveSource(url) {
+  savingSource.value = true
+  try {
+    const { data } = await authorsApi.setSource(profile.value.name, url)
+    online.value = data
+    photoBroken.value = false
+    sourceDialog.value = false
+    notif.success(url ? 'Fiche mise à jour' : 'Fiche retirée pour cet auteur')
+  } catch (e) {
+    notif.error(e.response?.data?.detail || 'Impossible de charger cette page')
+  } finally {
+    savingSource.value = false
+  }
+}
 
 const initials = computed(() => profile.value.name
   .split(/[\s-]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''))
@@ -62,10 +145,19 @@ function openAlbums() {
 
       <template v-else>
         <header class="author-head" data-testid="author-head">
-          <div class="author-avatar" aria-hidden="true">{{ initials }}</div>
+          <img v-if="photoUrl" :src="photoUrl" :alt="profile.name" class="author-avatar author-photo" data-testid="author-photo" @error="photoBroken = true" />
+          <div v-else class="author-avatar" aria-hidden="true">{{ initials }}</div>
           <div class="author-head-text">
-            <h1 class="author-name">{{ profile.name }}</h1>
+            <h1 class="author-name">
+              {{ profile.name }}
+              <span v-if="found && online.native_name" class="author-native">{{ online.native_name }}</span>
+            </h1>
             <p v-if="profile.roleLabel" class="author-role">{{ profile.roleLabel }}</p>
+            <p v-if="years || (found && online.country)" class="author-life" data-testid="author-years">
+              <span v-if="years">{{ years }}</span>
+              <template v-if="years && found && online.country"><span class="author-dot">·</span></template>
+              <span v-if="found && online.country">{{ online.country }}</span>
+            </p>
             <p v-if="profile.albumCount" class="author-stats">
               <span>{{ plural(profile.series.length, 'série') }}</span>
               <span class="author-dot">·</span>
@@ -77,11 +169,65 @@ function openAlbums() {
                 <span>{{ yearsLabel }}</span>
               </template>
             </p>
-            <button v-if="profile.albumCount" class="btn btn-secondary btn-sm author-albums-btn" @click="openAlbums">
-              Voir ses albums
-            </button>
+            <div class="author-actions">
+              <button v-if="profile.albumCount" class="btn btn-secondary btn-sm" @click="openAlbums">
+                Voir ses albums
+              </button>
+              <DropdownMenu v-if="canEdit && profile.albumCount" v-model:open="menuOpen" :modal="false">
+                <DropdownMenuTrigger as-child>
+                  <button class="btn btn-secondary btn-sm author-more-btn" title="Fiche en ligne" aria-label="Fiche en ligne">
+                    <SvgIcon name="more-vertical" style="font-size:14px" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" class="min-w-[220px]">
+                  <DropdownMenuItem :disabled="refreshing" @select="refreshOnline">{{ refreshing ? 'Actualisation…' : 'Actualiser la fiche' }}</DropdownMenuItem>
+                  <DropdownMenuItem @select="openSourceDialog">Corriger la source…</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
         </header>
+
+        <!-- Biographie (fiche en ligne) -->
+        <section v-if="profile.albumCount && onlineLoading" class="author-bio" aria-busy="true">
+          <div class="sk sk-line" /><div class="sk sk-line" /><div class="sk sk-line sk-line-short" />
+        </section>
+        <section v-else-if="found && (online.bio || details.length)" class="author-bio" data-testid="author-bio">
+          <p v-if="details.length" class="author-details">{{ details.join(' · ') }}</p>
+          <p v-if="online.bio" class="author-bio-text">
+            {{ bioExpanded ? online.bio : bioShort }}
+            <button v-if="bioTruncated" class="author-readmore" @click="bioExpanded = !bioExpanded">{{ bioExpanded ? 'Réduire' : 'Lire la suite' }}</button>
+          </p>
+          <p class="author-credits">
+            <a v-if="online.source_url" :href="online.source_url" target="_blank" rel="noopener">Source : {{ sourceLabel }}</a>
+            <template v-if="online.photo_credit && photoUrl">
+              <span class="author-dot">·</span>
+              <a v-if="online.photo_source_url" :href="online.photo_source_url" target="_blank" rel="noopener">Photo : {{ online.photo_credit }}</a>
+              <span v-else>Photo : {{ online.photo_credit }}</span>
+            </template>
+          </p>
+        </section>
+        <p v-else-if="profile.albumCount && online?.status === 'unavailable'" class="author-online-hint">
+          Wikipédia ne répond pas pour le moment : la fiche sera cherchée à la prochaine visite.
+        </p>
+        <p v-else-if="profile.albumCount && online?.status === 'not_found' && canEdit" class="author-online-hint">
+          Aucune fiche trouvée en ligne.
+          <button class="author-readmore" @click="openSourceDialog">Indiquer une page Wikipédia</button>
+        </p>
+
+        <AppDialog v-if="sourceDialog" title="Source de la fiche" @close="sourceDialog = false">
+          <form class="author-source-box" @submit.prevent="saveSource(sourceUrl.trim())">
+            <p class="author-source-title">Source de la fiche</p>
+            <p class="author-source-desc">Adresse de la page Wikipédia de {{ profile.name }}, si celle trouvée n'est pas la bonne.</p>
+            <label class="form-label" for="author-source-url">Page Wikipédia</label>
+            <input id="author-source-url" v-model="sourceUrl" class="form-control" type="url" placeholder="https://fr.wikipedia.org/wiki/…" autofocus />
+            <div class="author-source-btns">
+              <button type="button" class="btn btn-ghost btn-sm author-source-none" :disabled="savingSource" @click="saveSource('')">Aucune fiche</button>
+              <button type="button" class="btn btn-ghost btn-sm" @click="sourceDialog = false">Annuler</button>
+              <button type="submit" class="btn btn-primary btn-sm" :disabled="savingSource || !sourceUrl.trim()">{{ savingSource ? 'Chargement…' : 'Enregistrer' }}</button>
+            </div>
+          </form>
+        </AppDialog>
 
         <p v-if="!profile.albumCount" class="author-empty">Aucun album de cet auteur dans la bibliothèque.</p>
 
@@ -147,7 +293,31 @@ function openAlbums() {
 .author-role { font-size: 0.9rem; font-weight: 600; color: var(--vermilion); }
 .author-stats { display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 0.82rem; color: var(--muted); }
 .author-dot { opacity: 0.6; }
-.author-albums-btn { align-self: flex-start; margin-top: 8px; }
+.author-actions { display: flex; gap: 6px; margin-top: 8px; }
+.author-more-btn { padding-left: 8px; padding-right: 8px; }
+.author-photo { object-fit: cover; object-position: center 20%; background: var(--light); box-shadow: 0 0 0 1px var(--border); }
+.author-native { font-family: var(--font); text-transform: none; font-size: 1rem; color: var(--muted); margin-left: 8px; }
+.author-life { font-size: 0.85rem; color: var(--text); display: flex; gap: 6px; flex-wrap: wrap; }
+
+.author-bio { max-width: 760px; margin: -8px 0 28px; display: flex; flex-direction: column; gap: 8px; }
+.author-bio .sk-line { height: 12px; }
+.author-details { font-size: 0.84rem; color: var(--muted); }
+.author-bio-text { font-size: 0.9rem; line-height: 1.6; color: var(--text); }
+.author-readmore { background: none; border: none; padding: 0; cursor: pointer; font: inherit; font-size: 0.84rem; font-weight: 600; color: var(--vermilion); margin-left: 4px; }
+.author-readmore:hover { text-decoration: underline; }
+.author-credits { font-size: 0.74rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.author-credits a { color: var(--muted); }
+.author-credits a:hover { color: var(--text); }
+.author-online-hint { font-size: 0.84rem; color: var(--muted); margin: -8px 0 24px; }
+
+.author-source-box {
+  background: var(--surface-raised); border-radius: var(--radius); box-shadow: var(--shadow-lg);
+  padding: 24px; width: min(480px, calc(100vw - 32px));
+}
+.author-source-title { font-size: 1rem; font-weight: 700; margin-bottom: 6px; }
+.author-source-desc { font-size: 0.84rem; color: var(--muted); margin-bottom: 14px; }
+.author-source-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+.author-source-none { margin-right: auto; }
 
 .author-empty { padding: 40px 0; text-align: center; color: var(--muted); font-size: 0.9rem; }
 .author-section { margin-bottom: 28px; }

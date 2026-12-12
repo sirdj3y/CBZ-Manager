@@ -65,7 +65,11 @@ def server():
     env = {**os.environ, "MEDIA_ROOT": str(media), "LIBRARY_SUBDIR": "", "DB_PATH": str(data / "db.sqlite"),
            "COVER_CACHE_DIR": str(data / "covers"), "DEV_MODE": "false", "PYTHONPATH": str(ROOT),
            # Passkeys : liées à un nom de domaine (pas une IP) → le navigateur passe par localhost.
-           "APP_PUBLIC_URL": f"http://localhost:{port}"}
+           "APP_PUBLIC_URL": f"http://localhost:{port}",
+           # Fiches auteur : jamais d'appel à Wikipédia depuis les tests (voir test_author_page.py).
+           "AUTHOR_ONLINE_LOOKUP": "false"}
+    # Accès direct à la base et aux données pour les tests qui préparent un état précis.
+    os.environ["CBZ_E2E_DATA"] = str(data)
     log = open(tmp / "server.log", "w")
     proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", str(port)],
                             cwd=tmp, env=env, stdout=log, stderr=subprocess.STDOUT)

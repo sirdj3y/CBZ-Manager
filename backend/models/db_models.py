@@ -459,6 +459,41 @@ class UserHiddenSeries(Base):
     )
 
 
+class AuthorProfile(Base):
+    """Fiche d'un auteur (photo, dates, biographie) récupérée en ligne — voir
+    services/author_profiles.py. Les auteurs n'existent que comme noms dans les métadonnées
+    (Metadata.Writer/Penciller) : la fiche est rattachée au nom normalisé (name_key, casse et
+    accents ignorés), sans clé étrangère. status : "found" (fiche trouvée) ou "not_found"
+    (cherchée, rien de fiable). locked : source choisie à la main (« Corriger »), jamais
+    remplacée par une recherche automatique."""
+    __tablename__ = "author_profiles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name_key: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="not_found")
+    source: Mapped[str | None] = mapped_column(String, nullable=True)  # "wikipedia" | "bedetheque"
+    source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Lien vers la page auteur Bedetheque, mémorisé depuis les fiches album/série (issue #33).
+    bedetheque_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    wikidata_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    bio: Mapped[str | None] = mapped_column(Text, nullable=True)
+    birth_date: Mapped[str | None] = mapped_column(String, nullable=True)  # "1955-04-05", "1955-04" ou "1955"
+    death_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    birth_place: Mapped[str | None] = mapped_column(String, nullable=True)
+    country: Mapped[str | None] = mapped_column(String, nullable=True)
+    native_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    gender: Mapped[str | None] = mapped_column(String, nullable=True)  # "f" | "m"
+    # Photo copiée sous COVER_CACHE_DIR/../author_photos/{id}.jpg ; compteur = cache-busting
+    # (0 = pas de photo), même principe que Series.hero_*_version.
+    photo_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    photo_credit: Mapped[str | None] = mapped_column(Text, nullable=True)
+    photo_source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    locked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    fetched_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
 class UserFavorite(Base):
     """Favori personnel : une série OU un album (exactement une des deux colonnes renseignée).
     Une seule table plutôt que deux, pour un seul endpoint et un seul ordre de tri. sort_order

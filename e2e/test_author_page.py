@@ -49,3 +49,61 @@ def test_fiche_auteur(page):
     finally:
         _set_credits(page, first["id"], "", "")
         _set_credits(page, second["id"], "", "")
+
+
+def test_fiche_auteur_en_ligne(page):
+    """Photo, dates et biographie (issue #32) — fiche préparée en base : le serveur de test
+    n'appelle jamais Wikipédia (AUTHOR_ONLINE_LOOKUP=false)."""
+    import io
+    import os
+    import sqlite3
+    from pathlib import Path
+
+    from PIL import Image
+
+    page.set_viewport_size({"width": 1280, "height": 900})
+    goto(page, "/")
+    tome = [t for t in page.request.get("/api/tomes").json() if t["file_format"] == "cbz"][0]
+    data = Path(os.environ["CBZ_E2E_DATA"])
+    bio = "Akira Toriyama est un auteur de manga japonais. " * 15
+    con = sqlite3.connect(data / "db.sqlite")
+    cur = con.execute(
+        "insert into author_profiles (name_key, name, status, source, source_url, bio, birth_date, death_date, "
+        "birth_place, country, native_name, gender, photo_version, photo_credit, photo_source_url, locked) values "
+        "('akira toriyama', 'Akira Toriyama', 'found', 'wikipedia', 'https://fr.wikipedia.org/wiki/Akira_Toriyama', ?, "
+        "'1955-04-05', '2024-03-01', 'Kiyosu', 'Japon', '鳥山 明', 'm', 1, 'Photographe, CC BY-SA 4.0 · Wikimedia Commons', "
+        "'https://commons.wikimedia.org/wiki/File:X.jpg', 0)", (bio,))
+    pid = cur.lastrowid
+    con.commit()
+    con.close()
+    photo = data / "author_photos" / f"{pid}.jpg"
+    photo.parent.mkdir(parents=True, exist_ok=True)
+    buf = io.BytesIO()
+    Image.new("RGB", (300, 400), (180, 120, 60)).save(buf, "JPEG")
+    photo.write_bytes(buf.getvalue())
+    try:
+        _set_credits(page, tome["id"], "Akira Toriyama", "Akira Toriyama")
+        goto(page, "/authors/Akira%20Toriyama")
+        page.locator("[data-testid=author-photo]").wait_for()
+        assert "1955 – 2024" in page.locator("[data-testid=author-years]").inner_text()
+        assert "鳥山 明" in page.locator(".author-name").inner_text()
+        bio_box = page.locator("[data-testid=author-bio]")
+        assert "Né le 5 avril 1955 à Kiyosu (Japon) · Mort le 1er mars 2024, à 68 ans" in bio_box.inner_text()
+        assert "Source : Wikipédia" in bio_box.inner_text() and "Photo : Photographe" in bio_box.inner_text()
+        short = len(bio_box.locator(".author-bio-text").inner_text())
+        bio_box.get_by_role("button", name="Lire la suite").click()
+        assert len(bio_box.locator(".author-bio-text").inner_text()) > short
+        page.locator(".author-main").screenshot(path="e2e/artifacts/fiche-auteur-en-ligne.png")
+
+        # « Corriger la source » → « Aucune fiche » : la biographie disparaît.
+        page.get_by_role("button", name="Fiche en ligne").click()
+        page.get_by_role("menuitem", name="Corriger la source…").click()
+        page.get_by_role("button", name="Aucune fiche").click()
+        page.get_by_text("Aucune fiche trouvée en ligne.").wait_for()
+        assert page.locator("[data-testid=author-photo]").count() == 0
+    finally:
+        _set_credits(page, tome["id"], "", "")
+        con = sqlite3.connect(data / "db.sqlite")
+        con.execute("delete from author_profiles where name_key = 'akira toriyama'")
+        con.commit()
+        con.close()

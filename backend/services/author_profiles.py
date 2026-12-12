@@ -1,0 +1,286 @@
+"""Fiches auteur depuis Wikipédia / Wikidata / Wikimedia Commons (issue #32).
+
+- **Wikipédia** (API REST « summary ») : premier paragraphe, ligne de description, photo,
+  identifiant Wikidata. Recherche par nom via l'API de recherche ; un résultat n'est retenu que
+  si son titre contient tous les mots du nom ET que sa description parle de bande dessinée
+  (homonymes fréquents : « Morris », « Hermann »…).
+- **Wikidata** : dates exactes de naissance/décès, lieu de naissance, nationalité, nom
+  d'origine (鳥山 明), genre (accord « Né »/« Née »).
+- **Commons** : photo réduite à 500 px et crédit (auteur, licence) — obligatoire pour la
+  réutiliser. Seules les images de Commons (licence libre) sont reprises, jamais celles
+  hébergées localement sur Wikipédia (souvent en « fair use »).
+
+Toutes les requêtes passent par http_client.WIKIMEDIA (rythme, reprises, erreurs typées).
+"""
+from __future__ import annotations
+
+import html
+import io
+import re
+import unicodedata
+from pathlib import Path
+from urllib.parse import quote, unquote, urlparse
+
+from PIL import Image
+
+from ..config import settings
+from .http_client import WIKIMEDIA, ServiceError
+
+PHOTO_DIR = Path(settings.COVER_CACHE_DIR).parent / "author_photos"
+PHOTO_MAX = 500
+
+_COMICS_WORDS = (
+    "bande dessinee", "bandes dessinees", "dessinateur", "dessinatrice", "scenariste",
+    "mangaka", "manga", "comics", "illustrateur", "illustratrice", "coloriste", "bedeiste",
+    "auteur de bd", "autrice de bd", "caricaturiste", "cartoonist",
+)
+
+
+def name_key(name: str) -> str:
+    """Clé de rattachement d'une fiche à un nom : casse, accents et espaces ignorés (même
+    règle que la fusion d'auteurs, routers/library.py::_fold_name)."""
+    s = unicodedata.normalize("NFD", name or "")
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    return " ".join(s.lower().split())
+
+
+def _words(s: str) -> list[str]:
+    return [w for w in re.split(r"[^a-z0-9]+", name_key(s)) if len(w) > 1]
+
+
+# Pour un article dont le titre contient d'autres mots que le nom (« William Morris » pour
+# « Morris ») : il faut une mention explicite de la BD, « illustrateur » ne suffit pas.
+_STRONG_COMICS_WORDS = ("bande dessinee", "bandes dessinees", "mangaka", "manga", "comics", "bedeiste", "auteur de bd", "autrice de bd")
+
+
+def looks_like_comics(summary: dict, strict: bool = False) -> bool:
+    text = name_key(f"{summary.get('description') or ''} {(summary.get('extract') or '')[:400]}")
+    return any(w in text for w in (_STRONG_COMICS_WORDS if strict else _COMICS_WORDS))
+
+
+def title_match(name: str, title: str) -> str | None:
+    """Rapport entre le nom et le titre d'un article (hors précision entre parenthèses) :
+    "exact" (mêmes mots, dans n'importe quel ordre : « Toriyama Akira » ↔ « Akira Toriyama »,
+    « Hermann » ↔ « Hermann (auteur) »), "partial" (le titre contient tous les mots du nom et
+    d'autres : « Franquin » ↔ « André Franquin »), sinon None."""
+    base = re.sub(r"\s*\(.*?\)\s*", " ", title or "")
+    title_words = set(_words(base))
+    wanted = set(_words(name))
+    if not wanted or not wanted <= title_words:
+        return None
+    return "exact" if wanted == title_words else "partial"
+
+
+def title_matches(name: str, title: str) -> bool:
+    return title_match(name, title) is not None
+
+
+def parse_wikipedia_url(url: str) -> tuple[str, str]:
+    """(hôte, titre) d'une adresse d'article Wikipédia. ValueError sinon."""
+    u = urlparse((url or "").strip())
+    host = (u.hostname or "").lower()
+    if u.scheme not in ("http", "https") or not re.fullmatch(r"[a-z\-]+(\.m)?\.wikipedia\.org", host):
+        raise ValueError("Adresse Wikipédia attendue (ex. https://fr.wikipedia.org/wiki/Akira_Toriyama)")
+    if not u.path.startswith("/wiki/") or len(u.path) <= len("/wiki/"):
+        raise ValueError("Adresse d'article Wikipédia attendue (…/wiki/Nom)")
+    return host.replace(".m.", "."), unquote(u.path[len("/wiki/"):])
+
+
+async def _json(url: str, params: dict | None = None) -> dict:
+    resp = await WIKIMEDIA.get(url, params=params)
+    return resp.json()
+
+
+async def fetch_summary(host: str, title: str) -> dict | None:
+    try:
+        data = await _json(f"https://{host}/api/rest_v1/page/summary/{quote(title.replace(' ', '_'), safe='')}")
+    except ServiceError as e:
+        if e.kind == "not_found":
+            return None
+        raise
+    if data.get("type") == "disambiguation":
+        return None
+    return data
+
+
+async def _search_titles(host: str, query: str) -> list[str]:
+    data = await _json(f"https://{host}/w/api.php", {
+        "action": "query", "list": "search", "srsearch": query, "srlimit": 8,
+        "srnamespace": 0, "format": "json",
+    })
+    return [h.get("title") or "" for h in (data.get("query") or {}).get("search") or []]
+
+
+async def search_summary(name: str, host: str = "fr.wikipedia.org") -> dict | None:
+    """Meilleur article pour ce nom, ou None si rien de fiable. Titres identiques au nom
+    d'abord, puis titres plus longs (avec un critère BD plus strict) ; si la recherche simple
+    ne donne rien, seconde recherche « nom bande dessinée » (« Morris » → « Morris (dessinateur) »,
+    absent des premiers résultats pour « Morris » seul)."""
+    seen: set[str] = set()
+    for query in (name, f"{name} bande dessinée"):
+        titles = [t for t in await _search_titles(host, query) if t not in seen]
+        seen.update(titles)
+        ranked = [(t, title_match(name, t)) for t in titles]
+        for wanted in ("exact", "partial"):
+            for title, match in ranked:
+                if match != wanted:
+                    continue
+                summary = await fetch_summary(host, title)
+                if summary and looks_like_comics(summary, strict=(match == "partial")):
+                    return summary
+    return None
+
+
+def _wd_value(claims: dict, prop: str):
+    for claim in claims.get(prop) or []:
+        if claim.get("rank") == "deprecated":
+            continue
+        value = (claim.get("mainsnak") or {}).get("datavalue", {}).get("value")
+        if value is not None:
+            return value
+    return None
+
+
+def _wd_date(value) -> str | None:
+    """Date Wikidata → "AAAA-MM-JJ", "AAAA-MM" ou "AAAA" selon sa précision."""
+    if not isinstance(value, dict) or not value.get("time"):
+        return None
+    m = re.match(r"\+?(-?\d{1,4})-(\d{2})-(\d{2})", value["time"])
+    if not m:
+        return None
+    year, month, day = m.groups()
+    precision = value.get("precision", 11)
+    if int(year) <= 0:
+        return None
+    if precision >= 11 and day != "00":
+        return f"{int(year):04d}-{month}-{day}"
+    if precision == 10 and month != "00":
+        return f"{int(year):04d}-{month}"
+    return f"{int(year):04d}"
+
+
+async def fetch_wikidata(qid: str) -> dict:
+    data = await _json(f"https://www.wikidata.org/wiki/Special:EntityData/{qid}.json")
+    entity = (data.get("entities") or {}).get(qid) or next(iter((data.get("entities") or {}).values()), {})
+    claims = entity.get("claims") or {}
+    out = {
+        "birth_date": _wd_date(_wd_value(claims, "P569")),
+        "death_date": _wd_date(_wd_value(claims, "P570")),
+    }
+    gender = (_wd_value(claims, "P21") or {}).get("id")
+    out["gender"] = "f" if gender in ("Q6581072", "Q1052281") else "m" if gender in ("Q6581097", "Q2449503") else None
+    native = _wd_value(claims, "P1559")
+    if isinstance(native, dict) and native.get("text"):
+        out["native_name"] = native["text"]
+    place = (_wd_value(claims, "P19") or {}).get("id")
+    country = (_wd_value(claims, "P27") or {}).get("id")
+    ids = [i for i in (place, country) if i]
+    if ids:
+        labels = await _json("https://www.wikidata.org/w/api.php", {
+            "action": "wbgetentities", "ids": "|".join(ids), "props": "labels",
+            "languages": "fr|en", "format": "json",
+        })
+        ents = labels.get("entities") or {}
+
+        def label(i):
+            lab = (ents.get(i) or {}).get("labels") or {}
+            return (lab.get("fr") or lab.get("en") or {}).get("value")
+
+        out["birth_place"] = label(place) if place else None
+        out["country"] = label(country) if country else None
+    return out
+
+
+def _commons_filename(image_url: str) -> str | None:
+    """Nom du fichier Commons d'une URL upload.wikimedia.org (originale ou miniature)."""
+    u = urlparse(image_url or "")
+    if u.hostname != "upload.wikimedia.org":
+        return None
+    parts = u.path.split("/")
+    if len(parts) < 5 or parts[1] != "wikipedia" or parts[2] != "commons":
+        return None  # image locale d'un Wikipédia (souvent « fair use ») : pas reprise
+    if parts[3] == "thumb":
+        return unquote(parts[6]) if len(parts) > 6 else None
+    return unquote(parts[5]) if len(parts) > 5 else None
+
+
+def _strip_html(s: str | None) -> str:
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", s or "")).split())
+
+
+async def fetch_photo(summary: dict) -> tuple[bytes, str, str] | None:
+    """(octets JPEG, crédit, page du fichier) de la photo de l'article, ou None."""
+    src = (summary.get("originalimage") or summary.get("thumbnail") or {}).get("source")
+    filename = _commons_filename(src)
+    if not filename:
+        return None
+    data = await _json("https://commons.wikimedia.org/w/api.php", {
+        "action": "query", "titles": f"File:{filename}", "prop": "imageinfo",
+        "iiprop": "url|extmetadata", "iiurlwidth": PHOTO_MAX, "format": "json",
+    })
+    pages = (data.get("query") or {}).get("pages") or {}
+    info = next(iter(pages.values()), {}).get("imageinfo") or []
+    if not info:
+        return None
+    info = info[0]
+    meta = info.get("extmetadata") or {}
+    artist = _strip_html((meta.get("Artist") or {}).get("value"))
+    license_name = _strip_html((meta.get("LicenseShortName") or {}).get("value"))
+    credit = ", ".join(p for p in (artist, license_name) if p) + " · Wikimedia Commons"
+    img_url = info.get("thumburl") or info.get("url")
+    try:
+        resp = await WIKIMEDIA.get(img_url)
+        jpeg = _to_jpeg(resp.content)
+    except (ServiceError, OSError):
+        # Le serveur d'images limite parfois les requêtes automatiques : fiche gardée sans
+        # photo, « Actualiser » réessaiera.
+        return None
+    return jpeg, credit.strip(" ,·"), info.get("descriptionurl") or ""
+
+
+def _to_jpeg(content: bytes) -> bytes:
+    img = Image.open(io.BytesIO(content))
+    if img.mode not in ("RGB", "L"):
+        img = img.convert("RGB")
+    img.thumbnail((PHOTO_MAX, PHOTO_MAX), Image.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, "JPEG", quality=88)
+    return out.getvalue()
+
+
+def photo_path(profile_id: int) -> Path:
+    return PHOTO_DIR / f"{profile_id}.jpg"
+
+
+async def lookup(name: str, url: str | None = None) -> dict:
+    """Fiche complète pour ce nom (ou cet article précis). Champs de AuthorProfile, plus
+    `photo` (octets JPEG ou None). {"status": "not_found"} si rien de fiable.
+    Lève ServiceError si Wikimédia ne répond pas (rien ne doit alors être enregistré)."""
+    if url:
+        host, title = parse_wikipedia_url(url)
+        summary = await fetch_summary(host, title)
+        if summary is None:
+            raise ValueError("Article Wikipédia introuvable")
+    else:
+        summary = await search_summary(name)
+        if summary is None:
+            return {"status": "not_found"}
+
+    page_url = ((summary.get("content_urls") or {}).get("desktop") or {}).get("page")
+    out = {
+        "status": "found",
+        "source": "wikipedia",
+        "source_url": page_url,
+        "description": summary.get("description"),
+        "bio": summary.get("extract"),
+        "wikidata_id": summary.get("wikibase_item"),
+        "birth_date": None, "death_date": None, "birth_place": None, "country": None,
+        "native_name": None, "gender": None,
+        "photo": None, "photo_credit": None, "photo_source_url": None,
+    }
+    if out["wikidata_id"]:
+        out.update(await fetch_wikidata(out["wikidata_id"]))
+    photo = await fetch_photo(summary)
+    if photo:
+        out["photo"], out["photo_credit"], out["photo_source_url"] = photo
+    return out

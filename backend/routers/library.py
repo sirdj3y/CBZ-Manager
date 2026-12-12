@@ -415,6 +415,20 @@ async def merge_authors(body: MergeAuthorsIn, request: Request, db: AsyncSession
         tome.updated_at = utcnow()
         merged += 1
 
+    # Fiche auteur (issue #32) : rattachée au nom. Si le nom retenu n'en a pas encore, il
+    # reprend celle d'une des variantes fusionnées, au lieu de relancer une recherche.
+    if body.kind == "author":
+        from ..models.db_models import AuthorProfile
+        from ..services.author_profiles import name_key
+        target_key = name_key(target)
+        if (await db.execute(select(AuthorProfile).where(AuthorProfile.name_key == target_key))).scalar_one_or_none() is None:
+            source_keys = [k for k in {name_key(s) for s in body.sources} if k != target_key]
+            donor = (await db.execute(
+                select(AuthorProfile).where(AuthorProfile.name_key.in_(source_keys)).order_by(AuthorProfile.status)
+            )).scalars().first() if source_keys else None
+            if donor is not None:
+                donor.name_key, donor.name = target_key, target
+
     await db.commit()
 
     from ..services.activity import log as activity_log

@@ -1,5 +1,5 @@
 """
-Client HTTP commun des services tiers (Bedetheque.com, ComicVine, Google Books).
+Client HTTP commun des services tiers (Bedetheque.com, ComicVine, Google Books, Wikimédia).
 
 Un point unique pour ce que chaque scraper gérait à sa façon (ou pas du tout) :
 - **rythme** : les requêtes vers un même service sont sérialisées et espacées d'un
@@ -115,3 +115,6 @@ BEDETHEQUE = ThrottledClient("Bedetheque.com", min_interval=1.5, extra_headers={
 # ComicVine : limite documentée par ressource et par heure, plus une détection des rafales.
 COMICVINE = ThrottledClient("ComicVine", min_interval=1.0, timeout=15.0, extra_headers={"Accept": "application/json"})
 GOOGLE_BOOKS = ThrottledClient("Google Books", min_interval=0.2, timeout=15.0)
+# Wikimédia (Wikipédia, Wikidata, Commons) — fiches auteur. API publiques, une seule file
+# pour les trois domaines : 0,5 s entre deux requêtes reste très en deçà de leurs limites.
+WIKIMEDIA = ThrottledClient("Wikipédia", min_interval=0.5, timeout=15.0, extra_headers={"Accept": "application/json"})
