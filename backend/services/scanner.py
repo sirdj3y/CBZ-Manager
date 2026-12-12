@@ -13,7 +13,6 @@ from ..database import AsyncSessionLocal
 from ..config import settings
 from .filename_parser import parse_filename
 from .cover_cache import ensure_cover
-from .cover_colors import fill_missing_cover_colors
 from .archive_format import detect_archive_ext
 from .archive_safety import read_entry_bounded
 from ..clock import utcnow
@@ -249,12 +248,6 @@ async def scan_library(
             series.updated_at = utcnow()
 
         await db.commit()
-
-        # Couleurs des nouvelles couvertures (dos d'albums des cartes de série, issue #20).
-        try:
-            await fill_missing_cover_colors()
-        except Exception:
-            pass
 
         # Cleanup orphan covers
         await _cleanup_orphan_covers(db)

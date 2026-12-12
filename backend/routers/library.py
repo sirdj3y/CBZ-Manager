@@ -1,6 +1,5 @@
 import asyncio
 import json
-import re
 import unicodedata
 from collections import defaultdict
 from datetime import datetime
@@ -28,19 +27,6 @@ router = APIRouter(prefix="/api", tags=["library"], dependencies=[Depends(requir
 
 # In-memory scan progress store {job_id: {processed, total, status}}
 _scan_progress: dict[int, dict] = {}
-
-
-SPINE_MAX = 12
-
-
-def _preview_number_key(number) -> tuple:
-    """Clé de tri numérique d'un numéro de tome texte : « 2 » avant « 10 », hors-séries
-    (« HS1 ») et numéros absents à la fin."""
-    s = (number or "").strip()
-    m = re.match(r"^(\d+(?:[.,]\d+)?)", s)
-    if m:
-        return (0, float(m.group(1).replace(",", ".")), s)
-    return (1, 0.0, s)
 
 
 def _cover_url(tome_id: int, cached: bool, updated_at=None) -> str:
@@ -89,28 +75,19 @@ async def build_series_out_list(db: AsyncSession, series_list: list[Series], cur
 
     # Couverture par série (premier tome)
     cover_rows = (await db.execute(
-        select(Tome.series_id, Tome.id, Tome.cover_cached, Tome.updated_at, Tome.number, Tome.cover_color)
+        select(Tome.series_id, Tome.id, Tome.cover_cached, Tome.updated_at)
         .where(Tome.series_id.in_(series_ids))
         .order_by(Tome.series_id, Tome.number)
     )).all() if series_ids else []
     # Build default cover map (first tome per series)
     cover_map: dict[int, str] = {}
-    for series_id, tid, cached, updated, _number, _color in cover_rows:
+    for series_id, tid, cached, updated in cover_rows:
         if series_id not in cover_map:
             cover_map[series_id] = _cover_url(tid, cached, updated)
     # Override with custom cover_tome_id when set
     for s in series_list:
         if s.cover_tome_id:
             cover_map[s.id] = _cover_url(s.cover_tome_id, True)
-
-    # Dos d'albums de la carte série (issue #20) : couleur de chaque album, dans l'ordre
-    # numérique des tomes (Tome.number est du texte, « 10 » passerait avant « 2 »).
-    by_series: dict[int, list] = defaultdict(list)
-    for series_id, _tid, _cached, _updated, number, color in cover_rows:
-        by_series[series_id].append((_preview_number_key(number), color or ""))
-    spine_map: dict[int, list[str]] = {
-        sid: [c for _, c in sorted(rows, key=lambda r: r[0])][:SPINE_MAX] for sid, rows in by_series.items()
-    }
 
     # Agrégation
     agg: dict[int, dict] = defaultdict(lambda: {
@@ -157,7 +134,6 @@ async def build_series_out_list(db: AsyncSession, series_list: list[Series], cur
             bedetheque_match_status=s.bedetheque_match_status,
             hero_logo_version=s.hero_logo_version,
             hero_background_version=s.hero_background_version,
-            spine_colors=spine_map.get(s.id, []),
         ))
     return out
 

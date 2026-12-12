@@ -23,16 +23,6 @@ const imgSrc = ref(null)
 const menuOpen = ref(false)
 const cardHovered = ref(false)
 
-// Étagère (issue #20) : un dos par album, teinté de la couleur dominante de sa couverture
-// (calculée côté serveur, services/cover_colors.py). Absente pour un album seul : c'est ce
-// qui distingue une série d'un album d'un coup d'œil. Hauteurs légèrement variées, fixes
-// pour un album donné (pas d'aléatoire : la carte ne change pas d'un affichage à l'autre).
-const spines = computed(() => {
-  if ((props.series.tome_count || 0) < 2) return []
-  const colors = props.series.spine_colors || []
-  return colors.map((color, i) => ({ color: color || null, height: 72 + ((i * 37 + 11) % 29) }))
-})
-
 onMounted(() => {
   const observer = new IntersectionObserver(
     ([entry]) => {
@@ -116,20 +106,7 @@ watch(() => props.series.cover_url, (newUrl) => {
     <!-- Info -->
     <div class="series-info" @click="router.push(`/series/${series.id}`)">
       <p class="series-name">{{ series.name }}</p>
-      <div class="series-count-row">
-        <p class="series-count">{{ series.tome_count }} album{{ series.tome_count !== 1 ? 's' : '' }}</p>
-        <!-- Étagère : dos des albums (issue #20), sur la ligne du nombre d'albums pour ne pas
-             changer la hauteur de la carte (grille alignée avec les albums seuls). -->
-        <div v-if="spines.length" class="series-spines" aria-hidden="true">
-          <span
-            v-for="(sp, i) in spines"
-            :key="i"
-            class="series-spine"
-            :class="{ 'series-spine-empty': !sp.color }"
-            :style="{ height: sp.height + '%', ...(sp.color ? { '--spine': sp.color } : {}) }"
-          ></span>
-        </div>
-      </div>
+      <p class="series-count">{{ series.tome_count }} album{{ series.tome_count !== 1 ? 's' : '' }}</p>
     </div>
   </div>
 </template>
@@ -229,26 +206,6 @@ watch(() => props.series.cover_url, (newUrl) => {
   padding: 0 8px;
 }
 .overlay-spacer { flex: 1; }
-
-/* Étagère (issue #20) : dos alignés en bas comme sur un rayonnage, liseré clair à gauche
-   (relief) et ombre à droite, posés sur une fine tablette. */
-.series-count-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
-.series-spines {
-  display: flex; align-items: flex-end; gap: 1.5px;
-  height: 14px; padding: 0 1px;
-  border-bottom: 2px solid var(--border);
-  flex-shrink: 1; min-width: 0; overflow: hidden;
-}
-.series-spine {
-  flex: 0 0 6px;
-  border-radius: 1.5px 1.5px 0 0;
-  background:
-    linear-gradient(to right, rgba(255,255,255,0.3) 0, rgba(255,255,255,0.3) 1px, transparent 1px, transparent calc(100% - 1px), rgba(0,0,0,0.25) calc(100% - 1px)),
-    var(--spine, var(--light));
-}
-.series-spine-empty { box-shadow: inset 0 0 0 1px var(--border); }
-
-.series-info { border-top: none; }
 
 .series-info {
   padding: 8px 10px 6px;

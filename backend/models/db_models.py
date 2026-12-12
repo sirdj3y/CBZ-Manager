@@ -106,9 +106,6 @@ class Tome(Base):
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     has_metadata: Mapped[bool] = mapped_column(Boolean, default=False)
     cover_cached: Mapped[bool] = mapped_column(Boolean, default=False)
-    # Couleur dominante de la couverture (« #rrggbb », "" si illisible, None = pas encore
-    # calculée) : dos d'albums des cartes de série, voir services/cover_colors.py.
-    cover_color: Mapped[str | None] = mapped_column(String, nullable=True)
     status: Mapped[str] = mapped_column(String, default="no_metadata")  # ok/no_metadata/error/cbr_unsupported
     error_msg: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
