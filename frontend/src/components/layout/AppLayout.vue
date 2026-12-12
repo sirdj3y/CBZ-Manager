@@ -50,6 +50,9 @@ const sidebarOpen = ref(localStorage.getItem(SIDEBAR_KEY) !== '0')
 // le menu est soit masqué hors-écran, soit ouvert en plein (jamais en mode "icônes seules").
 const mobileMenuOpen = ref(false)
 const showLabels = computed(() => sidebarOpen.value || mobileMenuOpen.value)
+// Section « Outils » du menu : affichée si au moins une de ses entrées l'est.
+const hasToolsSection = computed(() => ['library.missing_albums', 'library.read', 'library.import']
+  .some(p => authStore.hasPermission(p)))
 const appVersion = __APP_VERSION__
 // Préprod uniquement : date du build affichée discrètement sous la version, pour savoir si la
 // dernière mise à jour poussée sur develop est bien arrivée (voir utils/buildInfo.js).
@@ -328,6 +331,11 @@ function fmtRelative(iso) {
 
       <!-- Nav items -->
       <nav class="sidebar-nav">
+        <!-- Sections titrées : petit titre menu déplié, fin séparateur menu réduit (pas la
+             place pour du texte à côté des icônes seules). -->
+        <template v-if="authStore.hasPermission('library.read')">
+          <p v-if="showLabels" class="nav-section-title">Bibliothèque</p>
+        </template>
         <router-link v-if="authStore.hasPermission('library.read')" to="/" :class="['nav-item', { 'nav-item-active': route.path === '/' }]">
           <SvgIcon name="home" class="nav-icon" />
           <span v-if="showLabels" class="nav-label">Accueil</span>
@@ -458,12 +466,15 @@ function fmtRelative(iso) {
             </div>
           </template>
         </template>
+        <template v-if="hasToolsSection">
+          <p v-if="showLabels" class="nav-section-title">Outils</p>
+          <div v-else class="nav-divider" />
+        </template>
         <router-link v-if="authStore.hasPermission('library.missing_albums')" to="/missing-albums" :class="['nav-item', { 'nav-item-active': route.path === '/missing-albums' }]">
           <SvgIcon name="search" class="nav-icon" />
           <span v-if="showLabels" class="nav-label">Albums manquants</span>
           <span v-if="missingAlbumsStore.count && showLabels" class="nav-count">{{ missingAlbumsStore.count > 99 ? '99+' : missingAlbumsStore.count }}</span>
         </router-link>
-        <div class="nav-divider" />
         <router-link v-if="authStore.hasPermission('library.read')" to="/stats" :class="['nav-item', { 'nav-item-active': route.path === '/stats' }]">
           <SvgIcon name="stats" class="nav-icon" />
           <span v-if="showLabels" class="nav-label">Statistiques</span>
@@ -778,6 +789,17 @@ function fmtRelative(iso) {
 .nav-chevron { width: 14px; height: 14px; font-size: 14px; flex-shrink: 0; color: var(--muted); margin-left: auto; }
 
 .nav-divider { height: 1px; background: var(--border); margin: 6px 14px; }
+
+/* Titres de section du menu : discrets, alignés sur les icônes des entrées (même marge
+   gauche que .nav-item). */
+.nav-section-title {
+  padding: 14px 14px 4px;
+  font-size: 0.66rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--muted);
+  white-space: nowrap; overflow: hidden;
+}
+.nav-section-title:first-child { padding-top: 6px; }
 
 /* Compteur (Séries/Albums/Auteurs/Albums manquants) — rendu discret (fond neutre à
    mi-chemin entre --light, presque invisible, et --border, trop marqué), jamais affiché
