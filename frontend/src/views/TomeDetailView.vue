@@ -329,10 +329,6 @@ async function toggleRead() {
       <div class="tome-hero">
         <div class="tome-hero-bg-clip">
           <div class="tome-hero-wash" :style="heroWashStyle"></div>
-          <!-- Trame de points façon impression BD — même overlay que SeriesDetailView.vue/
-               HomeView.vue (voir hero-bd-replication.md), pour une cohérence des 3 bandeaux
-               hero de l'app. -->
-          <div class="tome-hero-halftone"></div>
         </div>
         <div class="tome-hero-inner">
           <div class="tome-cover-wrap">
@@ -676,16 +672,6 @@ async function toggleRead() {
    s'ouvrir par-dessus le contenu en dessous. */
 .tome-hero-bg-clip { position: absolute; inset: 0; border-radius: var(--radius-lg); overflow: hidden; }
 .tome-hero-wash { position: absolute; inset: 0; opacity: .5; }
-/* Trame de points (halftone) — voir SeriesDetailView.vue::.series-hero-halftone, mêmes
-   réglages (point 1.5px/1.6px, grille 8px, opacity .25 en plus des 45% de color-mix). */
-.tome-hero-halftone {
-  position: absolute; inset: 0;
-  pointer-events: none;
-  opacity: 0.25;
-  mix-blend-mode: multiply;
-  background-image: radial-gradient(color-mix(in srgb, var(--vermilion) 45%, transparent) 1.5px, transparent 1.6px);
-  background-size: 8px 8px;
-}
 .tome-hero-inner { position: relative; display: flex; gap: 36px; padding: 40px; align-items: flex-start; }
 
 /* Cover à taille fixe (plus stretch pleine hauteur) + progression de lecture dessous. */

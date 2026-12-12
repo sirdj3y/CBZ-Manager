@@ -432,11 +432,6 @@ async function deleteSingleTome() {
           <div class="series-hero-bg" :style="heroBgStyle"></div>
           <div class="series-hero-fade-h" :class="{ 'series-hero-fade--soft': !hasHeroBackground }"></div>
           <div class="series-hero-fade-v" :class="{ 'series-hero-fade--soft': !hasHeroBackground }"></div>
-          <!-- Trame de points façon impression BD (test) — voir hero-bd-replication.md.
-               mix-blend-mode:multiply fonce le fond dessous au lieu de le recouvrir, donne
-               un effet "papier imprimé" discret par-dessus le fond/dégradé, avec ou sans
-               image fournie. -->
-          <div class="series-hero-halftone"></div>
         </div>
         <div class="series-hero-inner">
           <div v-if="heroLogoUrl" class="series-hero-logo-box">
@@ -997,19 +992,6 @@ async function deleteSingleTome() {
 .series-hero-fade-v {
   position: absolute; inset: 0;
   background: linear-gradient(to top, rgba(var(--light-rgb),.9) 0%, rgba(var(--light-rgb),.2) 22%, rgba(var(--light-rgb),0) 46%);
-}
-/* Trame de points (halftone) — test visuel, voir hero-bd-replication.md. Point rond en
-   couleur d'accent (vermillon, "encre" du thème), plein à 1.5px puis coupé net à 1.6px pour
-   un bord légèrement anti-aliasé ; répété tous les 8px. opacity:.25 en plus des 45% déjà
-   dans color-mix adoucit encore la trame (~11% d'encre effective) ; mix-blend-mode:multiply
-   fonce le fond dessous plutôt que de le voiler d'une teinte plate. */
-.series-hero-halftone {
-  position: absolute; inset: 0;
-  pointer-events: none;
-  opacity: 0.25;
-  mix-blend-mode: multiply;
-  background-image: radial-gradient(color-mix(in srgb, var(--vermilion) 45%, transparent) 1.5px, transparent 1.6px);
-  background-size: 8px 8px;
 }
 /* Repli sans image de fond (voir la maquette design-tests/series-detail-alt-no-art.html (retirée du dépôt, historique Git)) : le dégradé CSS
    est déjà bien plus discret qu'une photo, les mêmes fades que la version "avec fond fourni"

@@ -308,10 +308,6 @@ const totalAlbums = computed(() => library.series.reduce((s, x) => s + (x.tome_c
             @error="onHeroBgError"
           >
           <div class="home-hero-bg-fade"></div>
-          <!-- Trame de points façon impression BD — même overlay que SeriesDetailView.vue
-               (voir hero-bd-replication.md), point vermillon 45% dans color-mix,
-               mix-blend-mode:multiply pour foncer le fond dessous plutôt que le voiler. -->
-          <div class="home-hero-halftone"></div>
         </div>
         <!-- Montage "livre 3D" — 3 calques superposés en CSS (cadre statique + vraie cover +
              léger dégradé d'ombrage) plutôt qu'une image composée à la volée côté backend :
@@ -713,16 +709,6 @@ const totalAlbums = computed(() => library.series.reduce((s, x) => s + (x.tome_c
 .home-hero-bg-fade {
   position: absolute; inset: 0;
   background: linear-gradient(to right, rgba(26,20,14,.92) 0%, rgba(26,20,14,.92) 35%, rgba(26,20,14,0) 62%);
-}
-/* Trame de points (halftone) — voir SeriesDetailView.vue::.series-hero-halftone, mêmes
-   réglages (point 1.5px/1.6px, grille 8px, opacity .25 en plus des 45% de color-mix). */
-.home-hero-halftone {
-  position: absolute; inset: 0;
-  pointer-events: none;
-  opacity: 0.25;
-  mix-blend-mode: multiply;
-  background-image: radial-gradient(color-mix(in srgb, var(--vermilion) 45%, transparent) 1.5px, transparent 1.6px);
-  background-size: 8px 8px;
 }
 
 /* Cover de l'album — montage "livre 3D" en 3 calques CSS plutôt qu'une image composée à la
