@@ -2,6 +2,14 @@
 
 ---
 
+## v1.32.2 — 2026-12-14 — Défilement des pages
+
+### Corrections
+
+- **Changement de page** : la nouvelle page s'ouvrait déjà défilée. Elle s'affiche maintenant en haut ; Précédent et Suivant retrouvent la position où l'on était, et changer d'onglet ou de filtre ne fait plus bouger la page.
+
+---
+
 ## v1.32.1 — 2026-12-13 — Corrections d'affichage
 
 ### Corrections
