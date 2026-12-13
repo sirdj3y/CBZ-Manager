@@ -154,7 +154,7 @@ def test_fiche_auteur_en_ligne(page):
         box.locator("#ae-wikipedia").fill("https://fr.wikipedia.org/wiki/Akira_Toriyama")
         box.locator("#ae-photo").fill("")
         page.wait_for_timeout(500)
-        page.screenshot(path="e2e/artifacts/fiche-auteur-edition.png")
+        box.screenshot(path="e2e/artifacts/fiche-auteur-edition.png")
         box.get_by_role("button", name="Enregistrer").click()
         page.get_by_text("Biographie écrite à la main.").wait_for()
         assert "Bedetheque.com ↗" in page.locator("[data-testid=author-cards]").inner_text()

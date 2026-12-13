@@ -286,8 +286,9 @@ function plural(n, word) {
             <label class="form-label" for="ae-bedetheque">Page Bedetheque</label>
             <input id="ae-bedetheque" v-model="form.bedetheque_url" class="form-control" type="url" placeholder="https://www.bedetheque.com/auteur-…" />
             <div class="author-edit-import">
-              <button type="button" class="btn btn-secondary btn-sm" data-testid="import-fiches" :disabled="importing || !canImport" @click="importFiches">{{ importing ? 'Lecture…' : 'Importer' }}</button>
-              <p class="author-edit-help">Remplit les champs ci-dessous depuis les pages renseignées (Wikipédia d'abord, Bedetheque complète).</p>
+              <button type="button" class="btn author-import-btn" data-testid="import-fiches" :disabled="importing || !canImport" @click="importFiches">
+                <SvgIcon name="download" /> {{ importing ? 'Lecture…' : 'Importer depuis ces liens' }}
+              </button>
             </div>
 
             <label class="form-label" for="ae-photo">Lien de la photo</label>
@@ -476,8 +477,9 @@ function plural(n, word) {
 .author-edit-bio { resize: vertical; min-height: 110px; }
 .author-edit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .author-edit-help { font-size: 0.76rem; color: var(--muted); }
-.author-edit-import { display: flex; align-items: center; gap: 10px; }
-.author-edit-import .btn { flex-shrink: 0; }
+.author-edit-import { display: flex; margin-top: 2px; }
+.author-import-btn { gap: 6px; font-weight: 600; color: var(--vermilion); border-color: var(--vermilion); background: var(--surface); }
+.author-import-btn:hover:not(:disabled) { background: var(--vermilion); color: #fff; }
 .author-edit-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
 
 .author-empty { padding: 40px 0; text-align: center; color: var(--muted); font-size: 0.9rem; }
