@@ -2,6 +2,19 @@
 
 ---
 
+## v1.31.0 — 2026-12-13 — Fiches auteur depuis Bedetheque
+
+### Nouveautés
+
+- **Bedetheque en source principale des fiches auteur** : les liens vers les pages auteur sont relevés sur les fiches album et série déjà lues (import, « Compléter », albums manquants), sans recherche par nom. La page auteur est ensuite lue en tâche de fond (photo, dates, nationalité, biographie) et complétée par Wikipédia (lieu de naissance, nom d'origine, ce qui manque). Les fiches éditées à la main ne sont pas remplacées. Si Bedetheque bloque les requêtes automatiques, Wikipédia reste la source.
+- **Autres séries** : la page auteur liste les séries de sa bibliographie Bedetheque absentes de la bibliothèque.
+
+### Corrections
+
+- **Modifier la série** : changer un champ de la série (éditeur, langue…) créditait chaque album de tous les auteurs de la série. Seuls les champs modifiés sont désormais écrits, et un avertissement signale quand les auteurs varient selon les albums. Les séries déjà touchées se corrigent avec « Compléter » ou album par album.
+
+---
+
 ## v1.30.1 — 2026-12-13 — Fiche auteur depuis Bedetheque
 
 ### Améliorations
