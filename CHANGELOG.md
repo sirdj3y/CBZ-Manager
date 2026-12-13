@@ -2,6 +2,18 @@
 
 ---
 
+## v1.32.0 — 2026-12-13 — Menu Scanner
+
+### Nouveautés
+
+- **Menu Scanner** : quatre entrées. « Scanner les fichiers », « Chercher les albums manquants » (ancien « Actualiser toutes les métadonnées »), « Mettre à jour les auteurs et éditeurs » (lit les pages série Bedetheque dont un auteur n'a pas encore de lien, puis les fiches auteur et éditeur) et « Tout scanner », qui enchaîne les trois. Progression dans la barre du haut, bilan dans le journal d'activité.
+
+### Améliorations
+
+- **Menu de gauche** : les nombres des listes sont alignés avec ceux de Séries, Albums et Auteurs, le bouton « ⋮ » prend leur place au survol, et le « + » de « Nouvelle liste » est centré au-dessus.
+
+---
+
 ## v1.31.0 — 2026-12-13 — Fiches auteur depuis Bedetheque
 
 ### Nouveautés
