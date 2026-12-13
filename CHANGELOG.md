@@ -2,6 +2,18 @@
 
 ---
 
+## v1.30.1 — 2026-12-13 — Fiche auteur depuis Bedetheque
+
+### Améliorations
+
+- **Récupérer une fiche auteur depuis Bedetheque** : dans « Éditer la fiche », les liens Wikipédia et Bedetheque sont côte à côte, avec un seul bouton « Récupérer » qui lit les pages renseignées. Bedetheque est prioritaire (photo, naissance, décès, nationalité, biographie), Wikipédia complète le reste.
+
+### Corrections
+
+- **Pages auteur, éditeur et Auteurs** : elles occupent désormais toute la largeur de l'écran.
+
+---
+
 ## v1.30.0 — 2026-12-13 — Pages auteur et éditeur
 
 ### Nouveautés
