@@ -280,14 +280,19 @@ function plural(n, word) {
           <form class="author-edit-box" data-testid="author-edit" @submit.prevent="saveEdit">
             <p class="author-edit-title">Éditer la fiche de {{ profile.name }}</p>
 
-            <label class="form-label" for="ae-wikipedia">Page Wikipédia</label>
-            <input id="ae-wikipedia" v-model="form.wikipedia_url" class="form-control" type="url" placeholder="https://fr.wikipedia.org/wiki/…" />
-
-            <label class="form-label" for="ae-bedetheque">Page Bedetheque</label>
-            <input id="ae-bedetheque" v-model="form.bedetheque_url" class="form-control" type="url" placeholder="https://www.bedetheque.com/auteur-…" />
+            <div class="author-edit-grid">
+              <div>
+                <label class="form-label" for="ae-wikipedia">Page Wikipédia</label>
+                <input id="ae-wikipedia" v-model="form.wikipedia_url" class="form-control" type="url" placeholder="https://fr.wikipedia.org/wiki/…" />
+              </div>
+              <div>
+                <label class="form-label" for="ae-bedetheque">Page Bedetheque</label>
+                <input id="ae-bedetheque" v-model="form.bedetheque_url" class="form-control" type="url" placeholder="https://www.bedetheque.com/auteur-…" />
+              </div>
+            </div>
             <div class="author-edit-import">
-              <button type="button" class="btn author-import-btn" data-testid="import-fiches" :disabled="importing || !canImport" @click="importFiches">
-                <SvgIcon name="download" /> {{ importing ? 'Lecture…' : 'Importer depuis ces liens' }}
+              <button type="button" class="btn-bedetheque" data-testid="import-fiches" :disabled="importing || !canImport" @click="importFiches">
+                <SvgIcon name="search" class="btn-icon-svg" /> {{ importing ? 'Lecture…' : 'Récupérer' }}
               </button>
             </div>
 
@@ -477,9 +482,18 @@ function plural(n, word) {
 .author-edit-bio { resize: vertical; min-height: 110px; }
 .author-edit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .author-edit-help { font-size: 0.76rem; color: var(--muted); }
-.author-edit-import { display: flex; margin-top: 2px; }
-.author-import-btn { gap: 6px; font-weight: 600; color: var(--vermilion); border-color: var(--vermilion); background: var(--surface); }
-.author-import-btn:hover:not(:disabled) { background: var(--vermilion); color: #fff; }
+.author-edit-import { display: flex; justify-content: flex-end; margin-top: 8px; }
+/* Même bouton que « Récupérer » de la fiche Bedetheque d'un album (MetadataDrawer). */
+.btn-bedetheque {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  flex-shrink: 0; white-space: nowrap;
+  padding: 0 14px; height: 34px; border-radius: var(--radius-sm); border: none; cursor: pointer;
+  background: var(--vermilion-light); color: var(--vermilion);
+  font-family: var(--font); font-size: 0.8125rem; font-weight: 600;
+  transition: background 0.12s, color 0.12s;
+}
+.btn-bedetheque:hover:not(:disabled) { background: var(--vermilion); color: #fff; }
+.btn-bedetheque:disabled { opacity: 0.5; cursor: default; }
 .author-edit-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
 
 .author-empty { padding: 40px 0; text-align: center; color: var(--muted); font-size: 0.9rem; }
