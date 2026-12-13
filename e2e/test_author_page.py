@@ -1,4 +1,6 @@
 """Fiche auteur (issue #31) : construite depuis les métadonnées des albums."""
+import json
+
 from helpers import goto
 
 AUTEUR = "Testeur Auteur"
@@ -62,6 +64,13 @@ def test_fiche_auteur(page):
         _set_credits(page, second["id"], "", "")
 
 
+BDT = "https://www.bedetheque.com/auteur-5837-BD-Toriyama-Akira.html"
+BIBLIO = [
+    {"name": "Dragon Ball", "url": "https://www.bedetheque.com/serie-14988-BD-Dragon-Ball.html", "from": "1993", "to": "2019"},
+    {"name": "Dr Slump", "url": "https://www.bedetheque.com/serie-1101-BD-Dr-Slump.html", "from": "1995", "to": None},
+]
+
+
 def test_fiche_auteur_en_ligne(page):
     """Photo, dates et biographie (issue #32) — fiche préparée en base : le serveur de test
     n'appelle jamais Wikipédia (AUTHOR_ONLINE_LOOKUP=false)."""
@@ -80,10 +89,12 @@ def test_fiche_auteur_en_ligne(page):
     con = sqlite3.connect(data / "db.sqlite")
     cur = con.execute(
         "insert into author_profiles (name_key, name, status, source, source_url, bio, birth_date, death_date, "
-        "birth_place, country, native_name, gender, photo_version, photo_credit, photo_source_url, locked) values "
-        "('akira toriyama', 'Akira Toriyama', 'found', 'wikipedia', 'https://fr.wikipedia.org/wiki/Akira_Toriyama', ?, "
+        "birth_place, country, native_name, gender, photo_version, photo_credit, photo_source_url, locked, "
+        "wikipedia_url, bedetheque_url, bibliography) values "
+        "('akira toriyama', 'Akira Toriyama', 'found', 'bedetheque', ?, ?, "
         "'1955-04-05', '2024-03-01', 'Kiyosu', 'Japon', '鳥山 明', 'm', 1, 'Photographe, CC BY-SA 4.0 · Wikimedia Commons', "
-        "'https://commons.wikimedia.org/wiki/File:X.jpg', 0)", (bio,))
+        "'https://commons.wikimedia.org/wiki/File:X.jpg', 0, 'https://fr.wikipedia.org/wiki/Akira_Toriyama', ?, ?)",
+        (BDT, bio, BDT, json.dumps(BIBLIO)))
     pid = cur.lastrowid
     con.commit()
     con.close()
@@ -100,14 +111,19 @@ def test_fiche_auteur_en_ligne(page):
         assert "鳥山 明" in page.locator(".author-name").inner_text()
         bio_box = page.locator("[data-testid=author-bio]")
         cards = page.locator("[data-testid=author-cards]").inner_text()
-        for txt in ("5 avril 1955", "Kiyosu", "1er mars 2024", "à 68 ans", "Japon", "Wikipédia ↗"):
+        for txt in ("5 avril 1955", "Kiyosu", "1er mars 2024", "à 68 ans", "Japon", "Wikipédia ↗", "Bedetheque.com ↗"):
             assert txt in cards, (txt, cards)
+        # Bibliographie Bedetheque : séries absentes de la bibliothèque (issue #33).
+        other = page.locator("[data-testid=author-other-series]")
+        assert other.count() == 2
+        assert "Dragon Ball ↗" in other.first.inner_text() and "1993 à 2019" in other.first.inner_text()
+        assert other.first.get_attribute("href") == BIBLIO[0]["url"] and other.first.get_attribute("target") == "_blank"
         # Plus de crédits Wikimédia affichés (issue #34).
         assert "Source :" not in page.locator(".author-main").inner_text()
         assert "Photo :" not in page.locator(".author-main").inner_text()
         # Boutons comme sur une série : « Éditer » + icônes.
         assert "NAISSANCE" in cards.upper() and "\nNÉ\n" not in cards.upper()
-        assert page.get_by_role("button", name="Actualiser depuis Wikipédia").is_visible()
+        assert page.get_by_role("button", name="Actualiser la fiche").is_visible()
         short = len(bio_box.locator(".author-bio-text").inner_text())
         bio_box.get_by_role("button", name="Lire la suite").click()
         assert len(bio_box.locator(".author-bio-text").inner_text()) > short
@@ -146,7 +162,9 @@ def test_fiche_auteur_en_ligne(page):
         # Un seul « Importer » pour les deux liens (issue #42) : actif dès qu'un lien est saisi.
         assert box.locator("[data-testid=import-fiches]").count() == 1
         assert box.locator("[data-testid=import-wikipedia], [data-testid=import-bedetheque]").count() == 0
+        assert box.locator("#ae-bedetheque").input_value() == BDT
         box.locator("#ae-wikipedia").fill("")
+        box.locator("#ae-bedetheque").fill("")
         assert box.locator("[data-testid=import-fiches]").is_disabled()
         box.locator("#ae-bio").fill("Biographie écrite à la main.")
         box.locator("#ae-bedetheque").fill("https://www.bedetheque.com/auteur-5837-BD-Toriyama-Akira.html")

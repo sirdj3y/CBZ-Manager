@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildAuthorProfile, splitNames, authorPath } from '../src/utils/authorProfile'
-import { authorNameKey, mergeImports, importSources } from '../src/utils/authorProfile'
+import { authorNameKey, mergeImports, importSources, otherSeries } from '../src/utils/authorProfile'
 
 const tomes = [
   { id: 1, series_id: 10, series_name: 'Astérix', writer: 'René Goscinny', penciller: 'Albert Uderzo', year: '1961', user_is_read: true },
@@ -67,5 +67,21 @@ describe('importSources', () => {
       .toEqual([['Bedetheque', 'https://www.bedetheque.com/auteur-1-BD-X.html'], ['Wikipédia', 'https://fr.wikipedia.org/wiki/X']])
     expect(importSources({ wikipedia_url: 'https://fr.wikipedia.org/wiki/X', bedetheque_url: '' }))
       .toEqual([['Wikipédia', 'https://fr.wikipedia.org/wiki/X']])
+  })
+})
+
+describe('otherSeries', () => {
+  it('écarte les séries de la bibliothèque (identifiant Bedetheque ou nom)', () => {
+    const biblio = [
+      { name: 'Lou !', url: 'https://www.bedetheque.com/serie-1-BD-Lou.html', from: '2004', to: '2016' },
+      { name: "L'Atelier Mastodonte", url: 'https://www.bedetheque.com/serie-38875-BD-Atelier-Mastodonte.html', from: '2013', to: '2019' },
+      { name: 'Axolot', url: 'https://www.bedetheque.com/serie-44720-BD-Axolot.html', from: '2015', to: null },
+    ]
+    const series = [
+      { name: 'Lou ! (édition locale)', bedetheque_url: 'https://www.bedetheque.com/serie-1-BD-Lou__10000.html' },
+      { name: "l'atelier mastodonte", bedetheque_url: null },
+    ]
+    expect(otherSeries(biblio, series)).toEqual([{ ...biblio[2], years: '2015' }])
+    expect(otherSeries(biblio.slice(1, 2), [])[0].years).toBe('2013 à 2019')
   })
 })

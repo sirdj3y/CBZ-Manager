@@ -519,6 +519,26 @@ class AuthorProfile(Base):
     photo_source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     locked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     fetched_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # Article Wikipédia de la fiche, quelle que soit la source principale (issue #33).
+    wikipedia_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Séries principales lues sur la page auteur Bedetheque, JSON
+    # [{"name", "url", "from", "to"}] (issue #33).
+    bibliography: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class BedethequeAuthorLink(Base):
+    """Lien vers la page auteur Bedetheque, relevé au passage sur les fiches album et série
+    déjà lues (import, Compléter, albums manquants) : pas de recherche par nom, donc pas
+    d'homonyme (issue #33). Rattaché au nom normalisé comme AuthorProfile. fetched_at : page
+    auteur lue et appliquée à la fiche (remis à vide si le lien change)."""
+    __tablename__ = "bedetheque_author_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name_key: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    fetched_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
 class UserFavorite(Base):

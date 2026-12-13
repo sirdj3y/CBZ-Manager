@@ -436,6 +436,13 @@ async def merge_authors(body: MergeAuthorsIn, request: Request, db: AsyncSession
             )).scalars().first() if source_keys else None
             if donor is not None:
                 donor.name_key, donor.name = target_key, target
+        # Lien Bedetheque relevé sous une ancienne orthographe (issue #33).
+        from ..models.db_models import BedethequeAuthorLink
+        if (await db.execute(select(BedethequeAuthorLink).where(BedethequeAuthorLink.name_key == target_key))).scalar_one_or_none() is None:
+            source_keys = [k for k in {name_key(s) for s in body.sources} if k != target_key]
+            link = (await db.execute(select(BedethequeAuthorLink).where(BedethequeAuthorLink.name_key.in_(source_keys)))).scalars().first() if source_keys else None
+            if link is not None:
+                link.name_key, link.name = target_key, target
     elif body.kind == "publisher":
         from ..models.db_models import PublisherProfile
         from ..services.publisher_profiles import name_key
@@ -779,10 +786,10 @@ async def _fetch_series_html(bedetheque_url: str) -> str:
     """Une seule requête pour toute la série — la page liste déjà auteurs/éditeur/année
     pour chaque album (possédé ou non), pas besoin de visiter chaque fiche individuelle."""
     from ..services import scraper_bedetheque as bd
-    from ..services.http_client import BEDETHEQUE, ServiceError
+    from ..services.http_client import ServiceError
 
     try:
-        resp = await BEDETHEQUE.get(bd._series_all_url(bedetheque_url))
+        resp = await bd.get_page(bd._series_all_url(bedetheque_url))
     except ServiceError as e:
         if e.kind == "not_found":
             raise HTTPException(status_code=502, detail="Page Bedetheque introuvable. Vérifiez l'URL de la série.")

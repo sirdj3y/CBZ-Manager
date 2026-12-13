@@ -10,8 +10,9 @@ from ..models.schemas import (
     BedethequeSuggestIn, BedethequeSuggestOut, BedethequeAlbumSummaryIn, BedethequeAlbumSummaryOut,
 )
 from ..services.scraper_google import search_google_books
-from ..services.http_client import BEDETHEQUE, ServiceError
+from ..services.http_client import ServiceError
 from ..services.scraper_comicvine import search_comicvine
+from ..services.scraper_bedetheque import get_page as bd_get_page
 from ..services.scraper_bedetheque import (
     search_bedetheque, fetch_series_page_albums, _extract_wanted_number, _promote_wanted,
     _load_index, _search_series, _series_all_url, _parse_series_page, _parse_series_info, fetch_album_summary, is_bedetheque_url,
@@ -144,7 +145,7 @@ async def scrape_bedetheque_suggest(body: BedethequeSuggestIn):
     results = []
     for cand_name, url in candidates:
         try:
-            resp = await BEDETHEQUE.get(_series_all_url(url))
+            resp = await bd_get_page(_series_all_url(url))
         except ServiceError as e:
             if e.kind == "not_found":
                 continue

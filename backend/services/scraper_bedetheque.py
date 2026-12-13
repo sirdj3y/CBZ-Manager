@@ -121,6 +121,56 @@ def _reformat_author(name: str) -> str:
     return f"{firstname} {lastname}"
 
 
+# ── Liens vers les pages auteur (issue #33) ──
+# Les fiches album et série lient chaque auteur à sa page (« Voir la fiche de Neel,
+# Julien »). On les relève au passage, sans requête de plus ; author_sync les enregistre
+# (table bedetheque_author_links) puis lit ces pages pour les auteurs de la bibliothèque.
+_AUTHOR_URL_RE = re.compile(r"^https?://(?:www\.)?bedetheque\.com/auteur-\d+-BD-[^/?#]+\.html$")
+_pending_links: dict[str, tuple[str, str]] = {}
+
+
+def author_links(html: str) -> dict[str, str]:
+    """{nom « Prénom Nom »: url} des auteurs liés depuis la page. Les pseudo-auteurs
+    (« <Collectif> », « <Indéterminé> ») sont ignorés."""
+    soup = BeautifulSoup(html, "html.parser")
+    out: dict[str, str] = {}
+    for a in soup.select('a[href*="/auteur-"]'):
+        url = (a.get("href") or "").strip()
+        if not _AUTHOR_URL_RE.match(url):
+            continue
+        name = _clean_text(a.get_text(" ", strip=True))
+        if not name or name.startswith("<"):
+            continue
+        name = _reformat_author(name)
+        if name not in out and url not in out.values():
+            out[name] = url
+    return out
+
+
+def remember_author_links(html: str) -> None:
+    from .author_profiles import name_key
+    found = author_links(html)
+    for name, url in found.items():
+        _pending_links[name_key(name)] = (name, url)
+    if found:
+        from . import author_sync
+        author_sync.request()
+
+
+def take_pending_links() -> list[tuple[str, str]]:
+    """Liens relevés depuis le dernier appel (vidés au passage)."""
+    out = list(_pending_links.values())
+    _pending_links.clear()
+    return out
+
+
+async def get_page(url: str):
+    """BEDETHEQUE.get + relevé des liens auteur de la page (fiches album et série)."""
+    resp = await BEDETHEQUE.get(url)
+    remember_author_links(resp.text)
+    return resp
+
+
 def _series_all_url(series_url: str) -> str:
     """Variante d'URL qui affiche tous les albums d'une série sans pagination. Idempotent :
     une URL déjà au format __10000.html (ex. saisie manuellement par l'utilisateur) ne doit
@@ -343,7 +393,7 @@ async def fetch_album_summary(album_url: str) -> str | None:
     unique) — jamais en masse : multiplierait les requêtes par le nombre d'albums d'une série
     pour un "Compléter" ou un import en lot."""
     try:
-        resp = await BEDETHEQUE.get(album_url)
+        resp = await get_page(album_url)
     except ServiceError as e:
         if e.kind == "not_found":
             return None
@@ -389,7 +439,7 @@ async def fetch_series_page_albums(series_url: str, series_name: str) -> list[di
     search_bedetheque() qui doit deviner parmi plusieurs séries candidates du même nom
     (ex. "Garfield" a 19 séries différentes sur Bedetheque — variantes, éditions, langues…)."""
     try:
-        resp = await BEDETHEQUE.get(_series_all_url(series_url))
+        resp = await get_page(_series_all_url(series_url))
     except ServiceError as e:
         if e.kind == "not_found":
             return []
@@ -411,7 +461,7 @@ async def search_bedetheque(query: str) -> list[dict]:
     all_results: list[dict] = []
     for series_name, series_url in series_matches:
         try:
-            resp = await BEDETHEQUE.get(_series_all_url(series_url))
+            resp = await get_page(_series_all_url(series_url))
         except ServiceError as e:
             if e.kind == "not_found":
                 continue

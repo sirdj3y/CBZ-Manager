@@ -111,3 +111,14 @@ export function importSources(form) {
     ['Wikipédia', (form.wikipedia_url || '').trim()],
   ].filter(([, url]) => url)
 }
+
+// Bibliographie Bedetheque (issue #33) : séries de l'auteur absentes de la bibliothèque,
+// reconnues par l'identifiant de série Bedetheque ou, à défaut, par le nom.
+const bdtSeriesId = url => (String(url || '').match(/\/serie-(\d+)-/) || [])[1] || null
+export function otherSeries(bibliography, seriesList = []) {
+  const ids = new Set(seriesList.map(s => bdtSeriesId(s.bedetheque_url)).filter(Boolean))
+  const names = new Set(seriesList.map(s => authorNameKey(s.name)))
+  return (bibliography || [])
+    .filter(b => !ids.has(bdtSeriesId(b.url)) && !names.has(authorNameKey(b.name)))
+    .map(b => ({ ...b, years: b.from && b.to && b.to !== b.from ? `${b.from} à ${b.to}` : (b.from || '') }))
+}

@@ -201,7 +201,7 @@ def test_editer_la_fiche(scanned, wiki, images):
     assert r.status_code == 200, r.text
     p = r.json()
     assert p["status"] == "found" and p["locked"] and p["bio"] == "Bio écrite à la main."
-    assert p["source_url"] == base["wikipedia_url"] and p["bedetheque_url"] == base["bedetheque_url"]
+    assert p["wikipedia_url"] == base["wikipedia_url"] and p["source"] == "bedetheque" and p["bedetheque_url"] == base["bedetheque_url"]
     assert scanned.get(p["photo_url"]).status_code == 200
     photos = scanned.get("/api/authors/photos").json()
     assert {"name_key": "toriyama", "photo_url": p["photo_url"]} in photos

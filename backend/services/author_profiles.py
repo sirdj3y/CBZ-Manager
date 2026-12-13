@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import html
 import io
+import json
 import re
 import unicodedata
 from pathlib import Path
@@ -290,6 +291,7 @@ async def lookup(name: str, url: str | None = None, with_photo: bool = True) -> 
         "status": "found",
         "source": "wikipedia",
         "source_url": page_url,
+        "wikipedia_url": page_url,
         "description": summary.get("description"),
         "bio": summary.get("extract"),
         "wikidata_id": summary.get("wikibase_item"),
@@ -313,7 +315,11 @@ async def lookup(name: str, url: str | None = None, with_photo: bool = True) -> 
 
 
 PROFILE_FIELDS = ("source", "source_url", "wikidata_id", "description", "bio", "birth_date", "death_date",
-                  "birth_place", "country", "native_name", "gender", "photo_link", "photo_credit", "photo_source_url")
+                  "birth_place", "country", "native_name", "gender", "photo_link", "photo_credit", "photo_source_url",
+                  "wikipedia_url")
+# Gardés tels quels si le résultat ne les contient pas (une relecture de Wikipédia seule
+# n'efface pas ce qui vient de Bedetheque).
+_KEEP_IF_ABSENT = ("bedetheque_url", "bibliography")
 
 
 async def save_lookup(db, name: str, data: dict, *, locked: bool | None = None):
@@ -330,6 +336,10 @@ async def save_lookup(db, name: str, data: dict, *, locked: bool | None = None):
     p.status = data.get("status", "not_found")
     for f in PROFILE_FIELDS:
         setattr(p, f, data.get(f))
+    for f in _KEEP_IF_ABSENT:
+        if f in data:
+            v = data[f]
+            setattr(p, f, json.dumps(v, ensure_ascii=False) if f == "bibliography" and v is not None else v)
     photo = data.get("photo")
     path = photo_path(p.id)
     if photo:
@@ -412,6 +422,34 @@ def parse_bedetheque_author(page: str) -> dict:
     return out
 
 
+def parse_bedetheque_bibliography(page: str) -> list[dict]:
+    """Séries principales de l'auteur (tableau « Séries principales », éditions françaises,
+    sans les déclinaisons repliées sous une série) : [{"name", "url", "from", "to"}]."""
+    from bs4 import BeautifulSoup
+
+    from .scraper_bedetheque import _reorder_article
+    soup = BeautifulSoup(page, "html.parser")
+    out: list[dict] = []
+    for table in soup.select("table.bdt-biblio"):
+        caption = table.find("caption")
+        if caption is None or not name_key(caption.get_text(" ")).startswith("series principales"):
+            continue
+        for tr in table.select("tr[data-nom]"):
+            if "bdt-biblio-enfant" in (tr.get("class") or []) or tr.get("data-langue") != "fr":
+                continue
+            a = tr.select_one(".bdt-biblio-titre a[href]")
+            if a is None:
+                continue
+            years = [" ".join(td.get_text().split()) or None for td in tr.select("td.n")]
+            out.append({
+                "name": _reorder_article(" ".join(a.get_text(" ").split())),
+                "url": a["href"].strip(),
+                "from": years[0] if years else None,
+                "to": years[1] if len(years) > 1 else None,
+            })
+    return out
+
+
 async def fetch_bedetheque_author(url: str) -> dict:
     """Fiche depuis la page auteur Bedetheque. ValueError si l'adresse n'en est pas une,
     ServiceError si le site ne répond pas ou bloque les requêtes automatiques."""
@@ -421,4 +459,57 @@ async def fetch_bedetheque_author(url: str) -> dict:
     resp = await BEDETHEQUE.get(url.strip())
     data = parse_bedetheque_author(resp.text)
     data["bedetheque_url"] = url.strip()
+    data["bibliography"] = parse_bedetheque_bibliography(resp.text)
     return data
+
+
+def profile_as_lookup(p) -> dict | None:
+    """Fiche en base au format de lookup() (photo comprise), pour la compléter sans
+    réinterroger Wikipédia. None si elle ne vient pas de Wikipédia."""
+    if p is None or p.status != "found" or p.source != "wikipedia" or not p.wikipedia_url:
+        return None
+    out = {k: getattr(p, k) for k in PROFILE_FIELDS}
+    out["status"] = "found"
+    path = photo_path(p.id)
+    out["photo"] = path.read_bytes() if p.photo_version and path.exists() else None
+    if out["photo"] is None:
+        out["photo_link"] = None
+    return out
+
+
+# ── Fiche Bedetheque d'abord, Wikipédia en complément (issue #33) ──
+_MERGED = ("bio", "birth_date", "death_date", "birth_place", "country", "native_name", "photo_link")
+
+
+async def lookup_with_bedetheque(name: str, bdt_url: str, wiki: dict | None = None) -> dict:
+    """Fiche depuis la page auteur Bedetheque (lien relevé sur une fiche album ou série),
+    complétée par Wikipédia : chaque champ prend la valeur de Bedetheque si elle existe.
+    `wiki` : résultat Wikipédia déjà connu (fiche en base) ; sinon Wikipédia est interrogé.
+    Lève ServiceError si Bedetheque ne répond pas ou bloque (rien ne doit être enregistré) ;
+    une panne de Wikipédia seule donne une fiche Bedetheque sans complément."""
+    bdt = await fetch_bedetheque_author(bdt_url)
+    if wiki is None:
+        try:
+            wiki = await lookup(name)
+        except ServiceError:
+            wiki = {}
+    if wiki.get("status") != "found":
+        wiki = {}
+    out = {k: wiki.get(k) for k in PROFILE_FIELDS}
+    out["photo"] = wiki.get("photo")
+    for k in _MERGED:
+        if bdt.get(k):
+            out[k] = bdt[k]
+    if bdt.get("photo_link") and bdt["photo_link"] != wiki.get("photo_link"):
+        try:
+            out["photo"] = await download_photo(bdt["photo_link"])
+            out["photo_credit"], out["photo_source_url"] = None, None
+        except (ServiceError, ValueError):
+            # Photo Bedetheque inaccessible : celle de Wikipédia (s'il y en a une) reste.
+            out["photo_link"] = wiki.get("photo_link")
+    found = any(out.get(k) for k in _MERGED) or bool(bdt.get("bibliography")) or bool(wiki)
+    out.update({
+        "status": "found" if found else "not_found", "source": "bedetheque", "source_url": bdt_url,
+        "bedetheque_url": bdt_url, "bibliography": bdt.get("bibliography") or [],
+    })
+    return out

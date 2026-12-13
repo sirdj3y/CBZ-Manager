@@ -67,11 +67,18 @@ async def init_db():
             "ALTER TABLE user_tome_data ADD COLUMN is_read BOOLEAN NOT NULL DEFAULT 0",
             "ALTER TABLE users ADD COLUMN age_rating_limit TEXT",
             "ALTER TABLE author_profiles ADD COLUMN photo_link TEXT",
+            "ALTER TABLE author_profiles ADD COLUMN wikipedia_url TEXT",
+            "ALTER TABLE author_profiles ADD COLUMN bibliography TEXT",
         ]:
             try:
                 await conn.execute(__import__('sqlalchemy').text(sql))
             except Exception:
                 pass  # Colonne déjà existante
+        # Issue #33 : lien Wikipédia dans sa propre colonne (source_url peut désormais être
+        # la page Bedetheque). Idempotent.
+        await conn.execute(__import__('sqlalchemy').text(
+            "UPDATE author_profiles SET wikipedia_url = source_url "
+            "WHERE wikipedia_url IS NULL AND source = 'wikipedia' AND source_url IS NOT NULL"))
 
         # CREATE INDEX IF NOT EXISTS est nativement idempotent (pas besoin du try/except
         # ci-dessus) — create_all() ne crée les index déclarés dans __table_args__ que pour

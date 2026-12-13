@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models.db_models import Series, Tome, Metadata, MissingAlbum, IgnoredMissingAlbum
 from . import scraper_bedetheque as bd
-from .http_client import BEDETHEQUE, ServiceError
+from .http_client import ServiceError
 
 
 def _resolve_series_url(name: str, index: dict[str, str]) -> Optional[str]:
@@ -125,7 +125,7 @@ async def _scan_one_series(db: AsyncSession, index: dict[str, str], series: Seri
 
     # Rythme (délai de courtoisie entre deux pages) : client commun http_client.BEDETHEQUE.
     try:
-        resp = await BEDETHEQUE.get(bd._series_all_url(url))
+        resp = await bd.get_page(bd._series_all_url(url))
     except ServiceError as e:
         if e.kind == "not_found":
             await clear_missing()

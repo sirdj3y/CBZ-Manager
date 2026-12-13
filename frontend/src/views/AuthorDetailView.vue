@@ -17,7 +17,7 @@ import { useAuthStore } from '../stores/auth'
 import { useNotificationStore } from '../stores/notifications'
 import { authorsApi } from '../api/authors'
 import { useAuthorPhotosStore } from '../stores/authorPhotos'
-import { buildAuthorProfile, authorPath, authorNameKey, mergeImports, importSources } from '../utils/authorProfile'
+import { buildAuthorProfile, authorPath, authorNameKey, mergeImports, importSources, otherSeries } from '../utils/authorProfile'
 import { lifeYears, ageAt, formatPartialDate } from '../utils/authorDates'
 import { truncateForReadMore } from '../utils/text'
 
@@ -88,11 +88,13 @@ const externalLinks = computed(() => {
   const o = online.value
   if (!o) return []
   const links = []
-  if (o.source_url) links.push({ label: 'Wikipédia', url: o.source_url })
+  if (o.wikipedia_url) links.push({ label: 'Wikipédia', url: o.wikipedia_url })
   if (o.bedetheque_url) links.push({ label: 'Bedetheque.com', url: o.bedetheque_url })
   return links
 })
-const canRefresh = computed(() => canEdit.value && (!online.value?.locked || !!online.value?.source_url))
+const canRefresh = computed(() => canEdit.value && (!online.value?.locked || !!online.value?.wikipedia_url || !!online.value?.bedetheque_url))
+// Séries de la bibliographie Bedetheque absentes de la bibliothèque (issue #33).
+const moreSeries = computed(() => otherSeries(online.value?.bibliography, library.series))
 
 const photos = useAuthorPhotosStore()
 function applyOnline(data) {
@@ -126,7 +128,9 @@ const previewBroken = ref(false)
 function openEdit() {
   const o = online.value?.status === 'found' ? online.value : {}
   form.value = Object.fromEntries(FORM_FIELDS.map(k => [k, o[k] || '']))
-  form.value.wikipedia_url = o.source === 'wikipedia' ? (o.source_url || '') : ''
+  form.value.wikipedia_url = o.wikipedia_url || ''
+  // Lien relevé sur une fiche album ou série, proposé même sans fiche (issue #33).
+  form.value.bedetheque_url = o.bedetheque_url || online.value?.bedetheque_url || ''
   previewBroken.value = false
   editOpen.value = true
 }
@@ -147,7 +151,7 @@ async function importFiches() {
     const merged = mergeImports(ok.map(([, d]) => d), FORM_FIELDS.filter(k => k !== 'bedetheque_url'))
     Object.assign(form.value, merged)
     const wiki = ok.find(([name]) => name === 'Wikipédia')
-    if (wiki?.[1].source_url) form.value.wikipedia_url = wiki[1].source_url
+    if (wiki?.[1].wikipedia_url) form.value.wikipedia_url = wiki[1].wikipedia_url
     if (ok.length) notif.success(`Fiche remplie depuis ${ok.map(([n]) => n).join(' et ')} : vérifie puis enregistre`)
     for (const msg of failed) notif.error(msg)
   } finally {
@@ -234,7 +238,7 @@ function plural(n, word) {
               <button v-if="canEdit" class="hero-btn hero-btn-primary" @click="openEdit">
                 <SvgIcon name="edit" class="btn-icon-svg" /> Éditer
               </button>
-              <Hint v-if="canRefresh" label="Actualiser depuis Wikipédia">
+              <Hint v-if="canRefresh" label="Actualiser la fiche">
                 <button class="hero-btn hero-btn-outline hero-btn-icon" :disabled="refreshing" @click="refreshOnline">
                   <SvgIcon name="refresh" style="font-size:15px" :class="{ 'author-spin': refreshing }" />
                 </button>
@@ -375,6 +379,21 @@ function plural(n, word) {
                 <span class="author-collab-name">{{ c.name }}</span>
                 <span class="author-collab-count">{{ plural(c.count, 'album') }}</span>
               </router-link>
+            </div>
+          </section>
+
+          <section v-if="moreSeries.length" class="author-section">
+            <h2 class="author-section-title">Autres séries</h2>
+            <div class="author-collabs">
+              <a
+                v-for="b in moreSeries" :key="b.url"
+                :href="b.url" target="_blank" rel="noopener"
+                class="author-collab"
+                data-testid="author-other-series"
+              >
+                <span class="author-collab-name">{{ b.name }} ↗</span>
+                <span v-if="b.years" class="author-collab-count">{{ b.years }}</span>
+              </a>
             </div>
           </section>
         </template>
