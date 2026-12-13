@@ -386,7 +386,7 @@ function plural(n, word) {
 }
 .breadcrumb-chevron:hover:not(:disabled) { background: var(--light); }
 .breadcrumb-chevron:disabled { opacity: 0.3; cursor: default; }
-.author-main { flex: 1; padding: 24px 20px 40px; max-width: 1100px; }
+.author-main { flex: 1; min-width: 0; padding: 20px 20px 40px; }
 
 .author-head { display: flex; align-items: center; gap: 20px; margin-bottom: 28px; }
 .author-avatar {
@@ -427,7 +427,7 @@ function plural(n, word) {
 .author-native { font-family: var(--font); text-transform: none; font-size: 1rem; color: var(--muted); margin-left: 8px; }
 .author-life { font-size: 0.85rem; color: var(--text); display: flex; gap: 6px; flex-wrap: wrap; }
 
-.author-bio { max-width: 760px; margin: -8px 0 20px; display: flex; flex-direction: column; gap: 8px; }
+.author-bio { margin: -8px 0 20px; display: flex; flex-direction: column; gap: 8px; }
 .author-bio .sk-line { height: 12px; }
 .author-bio-text { font-size: 0.9rem; line-height: 1.6; color: var(--text); }
 .author-readmore { background: none; border: none; padding: 0; cursor: pointer; font: inherit; font-size: 0.84rem; font-weight: 600; color: var(--vermilion); margin-left: 4px; }

@@ -337,7 +337,7 @@ function plural(n, word) {
 }
 .breadcrumb-chevron:hover:not(:disabled) { background: var(--light); }
 .breadcrumb-chevron:disabled { opacity: 0.3; cursor: default; }
-.pub-main { flex: 1; padding: 24px 20px 40px; max-width: 1100px; }
+.pub-main { flex: 1; min-width: 0; padding: 20px 20px 40px; }
 
 .pub-head { display: flex; align-items: center; gap: 20px; margin-bottom: 28px; }
 .pub-logo {
@@ -377,7 +377,7 @@ function plural(n, word) {
 .pub-spin { animation: pub-spin 0.9s linear infinite; }
 @keyframes pub-spin { to { transform: rotate(360deg); } }
 
-.pub-bio { max-width: 760px; margin: -8px 0 20px; display: flex; flex-direction: column; gap: 8px; }
+.pub-bio { margin: -8px 0 20px; display: flex; flex-direction: column; gap: 8px; }
 .pub-bio .sk-line { height: 12px; }
 .pub-bio-text { font-size: 0.9rem; line-height: 1.6; color: var(--text); }
 .pub-readmore { background: none; border: none; padding: 0; cursor: pointer; font: inherit; font-size: 0.84rem; font-weight: 600; color: var(--vermilion); margin-left: 4px; }

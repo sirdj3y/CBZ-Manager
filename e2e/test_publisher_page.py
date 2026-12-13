@@ -52,6 +52,13 @@ def test_page_editeur(page):
         assert page.locator("[data-testid=publisher-series]").count() == 1
         assert page.locator("[data-testid=profile-album]").count() == 1
         page.locator(".pub-main").screenshot(path="e2e/artifacts/page-editeur.png")
+        # Toute la largeur disponible, comme une page série (issue #40).
+        w = page.evaluate("document.querySelector('.pub-main').getBoundingClientRect().width")
+        side = page.evaluate("document.querySelector('.sidebar').getBoundingClientRect().width")
+        page.set_viewport_size({"width": 1900, "height": 900})
+        w2 = page.evaluate("document.querySelector('.pub-main').getBoundingClientRect().width")
+        assert w2 >= 1900 - side - 40 and w2 > w, (w, w2, side)
+        page.set_viewport_size({"width": 1280, "height": 900})
         # Fil d'Ariane : retour sur l'onglet Éditeurs (issue #39).
         nav = page.locator("[data-testid=publisher-nav]")
         assert nav.locator(".breadcrumb-chevron").first.is_disabled() and nav.locator(".breadcrumb-chevron").nth(1).is_disabled()

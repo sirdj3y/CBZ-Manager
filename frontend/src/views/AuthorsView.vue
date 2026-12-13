@@ -376,8 +376,8 @@ function goToLibrary(name) {
 <style scoped>
 .authors-main {
   flex: 1;
+  min-width: 0;
   padding: 24px 20px;
-  max-width: 1100px;
 }
 
 .authors-title {
