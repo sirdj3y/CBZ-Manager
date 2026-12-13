@@ -131,15 +131,18 @@ function openEdit() {
   editOpen.value = true
 }
 watch(() => form.value.photo_link, () => { previewBroken.value = false })
-async function importWikipedia() {
-  importing.value = true
+// Importer depuis Wikipédia ou Bedetheque (issue #41) : remplit les champs trouvés sur la
+// page, sans rien enregistrer ; les liens de l'autre source sont gardés.
+async function importFrom(source) {
+  importing.value = source
+  const url = (source === 'bedetheque' ? form.value.bedetheque_url : form.value.wikipedia_url).trim()
   try {
-    const { data } = await authorsApi.preview(profile.value.name, form.value.wikipedia_url.trim())
+    const { data } = await authorsApi.preview(profile.value.name, url)
     for (const k of FORM_FIELDS) {
       if (k !== 'bedetheque_url' && data[k]) form.value[k] = data[k]
     }
-    if (data.source_url) form.value.wikipedia_url = data.source_url
-    notif.success('Fiche remplie depuis Wikipédia : vérifie puis enregistre')
+    if (source === 'wikipedia' && data.source_url) form.value.wikipedia_url = data.source_url
+    notif.success(`Fiche remplie depuis ${source === 'bedetheque' ? 'Bedetheque' : 'Wikipédia'} : vérifie puis enregistre`)
   } catch (e) {
     notif.error(e.response?.data?.detail || 'Impossible de lire cette page')
   } finally {
@@ -272,12 +275,15 @@ function plural(n, word) {
             <label class="form-label" for="ae-wikipedia">Page Wikipédia</label>
             <div class="author-edit-row">
               <input id="ae-wikipedia" v-model="form.wikipedia_url" class="form-control" type="url" placeholder="https://fr.wikipedia.org/wiki/…" />
-              <button type="button" class="btn btn-secondary btn-sm" :disabled="importing || !form.wikipedia_url.trim()" @click="importWikipedia">{{ importing ? 'Lecture…' : 'Importer' }}</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-testid="import-wikipedia" :disabled="!!importing || !form.wikipedia_url.trim()" @click="importFrom('wikipedia')">{{ importing === 'wikipedia' ? 'Lecture…' : 'Importer' }}</button>
             </div>
-            <p class="author-edit-help">Importer remplit les champs ci-dessous depuis cette page.</p>
 
             <label class="form-label" for="ae-bedetheque">Page Bedetheque</label>
-            <input id="ae-bedetheque" v-model="form.bedetheque_url" class="form-control" type="url" placeholder="https://www.bedetheque.com/auteur-…" />
+            <div class="author-edit-row">
+              <input id="ae-bedetheque" v-model="form.bedetheque_url" class="form-control" type="url" placeholder="https://www.bedetheque.com/auteur-…" />
+              <button type="button" class="btn btn-secondary btn-sm" data-testid="import-bedetheque" :disabled="!!importing || !form.bedetheque_url.trim()" @click="importFrom('bedetheque')">{{ importing === 'bedetheque' ? 'Lecture…' : 'Importer' }}</button>
+            </div>
+            <p class="author-edit-help">Importer remplit les champs ci-dessous depuis la page indiquée.</p>
 
             <label class="form-label" for="ae-photo">Lien de la photo</label>
             <div class="author-edit-row">

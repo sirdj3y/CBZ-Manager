@@ -274,3 +274,48 @@ def test_liste_des_auteurs_roles_et_comptes(scanned):
     assert scanned.put(f"/api/tomes/{tome['id']}/metadata", json={"Writer": "Solo Complet", "Penciller": "Solo Complet"}).status_code == 200
     a = next(x for x in scanned.get("/api/library/authors").json()["authors"] if x["name"] == "Solo Complet")
     assert a["tomes"] == 1 and a["roles"] == ["penciller", "writer"]
+
+
+BDT_PAGE = """<html><body>
+<div class="bdt-auh-photo"><a href="#"><img src="https://www.bedetheque.com/media/Photos/Photo_1.jpg"></a></div>
+<div class="bdt-auh-facts"><dl>
+<dt>Naissance</dt><dd>le 05/04/1955 · <span class="bdt-country">ÉTATS-UNIS</span></dd>
+<dt>Décès</dt><dd>le 01/03/2024</dd><dt>Activité</dt><dd>1980 – 2027</dd>
+</dl></div>
+<section class="bdt-auteur-bio"><div class="bdt-bio"><p>Premier paragraphe.</p><p>Second   paragraphe.</p><p>Texte © Éditeur</p></div></section>
+</body></html>"""
+
+
+def test_import_bedetheque(scanned, monkeypatch):
+    """« Importer » depuis la page auteur Bedetheque (issue #41)."""
+    calls = []
+
+    def handler(req):
+        calls.append(str(req.url))
+        if "/auteur-1-BD-Test.html" in str(req.url):
+            return httpx.Response(200, text=BDT_PAGE)
+        if str(req.url).endswith("/Photo_1.jpg"):
+            return httpx.Response(200, content=_jpeg())
+        if "/auteur-2-BD-Bloque.html" in str(req.url):
+            return httpx.Response(403, headers={"cf-mitigated": "challenge"})
+        return httpx.Response(404)
+
+    monkeypatch.setattr(http_client.BEDETHEQUE, "transport", httpx.MockTransport(handler))
+    monkeypatch.setattr(http_client.BEDETHEQUE, "min_interval", 0)
+    _credit(scanned, "Auteur Bdt", 1)
+    url = "https://www.bedetheque.com/auteur-1-BD-Test.html"
+    r = scanned.post("/api/authors/profile/preview", json={"name": "Auteur Bdt", "url": url})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["birth_date"] == "1955-04-05" and d["death_date"] == "2024-03-01" and d["country"] == "États-Unis"
+    assert d["bio"] == "Premier paragraphe.\n\nSecond paragraphe." and d["bedetheque_url"] == url
+    assert d["photo_link"] == "https://www.bedetheque.com/media/Photos/Photo_1.jpg"
+    # Enregistrement : photo téléchargée via le client Bedetheque.
+    p = scanned.put("/api/authors/profile", json={"name": "Auteur Bdt", **{k: d[k] for k in ("bio", "birth_date", "death_date", "country", "photo_link", "bedetheque_url")}}).json()
+    assert p["photo_url"] and any(c.endswith("/Photo_1.jpg") for c in calls)
+    # Protection anti-robots : message clair, rien de contourné ni d'enregistré.
+    r = scanned.post("/api/authors/profile/preview", json={"name": "Auteur Bdt", "url": "https://www.bedetheque.com/auteur-2-BD-Bloque.html"})
+    assert r.status_code == 503 and "anti-robots" in r.json()["detail"]
+    # Photo absente sur le site : erreur claire à l'enregistrement.
+    r = scanned.put("/api/authors/profile", json={"name": "Auteur Bdt", "photo_link": "https://www.bedetheque.com/media/Photos/Photo_9.jpg"})
+    assert r.status_code == 400

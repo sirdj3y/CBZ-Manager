@@ -244,7 +244,9 @@ async def download_photo(link: str) -> bytes:
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise ValueError("Adresse d'image invalide")
     host = parsed.hostname or ""
-    client = WIKIMEDIA if host.endswith(("wikimedia.org", "wikipedia.org")) else IMAGES
+    from .http_client import BEDETHEQUE
+    client = (WIKIMEDIA if host.endswith(("wikimedia.org", "wikipedia.org"))
+              else BEDETHEQUE if host.endswith("bedetheque.com") else IMAGES)
     resp = await client.get(link.strip())
     if len(resp.content) > PHOTO_MAX_BYTES:
         raise ValueError("Image trop lourde")
@@ -343,3 +345,80 @@ async def save_lookup(db, name: str, data: dict, *, locked: bool | None = None):
     await db.commit()
     await db.refresh(p)
     return p
+
+
+# ── Page auteur Bedetheque (issue #41) ──
+# Lue seulement à la demande (« Importer » dans « Éditer la fiche »), via http_client.BEDETHEQUE.
+# Si le site oppose sa protection anti-robots, ServiceError("blocked") : pas de contournement.
+
+_BDT_DATE = re.compile(r"(?:(\d{1,2})/)?(?:(\d{1,2})/)?(\d{4})")
+_SMALL = {"de", "du", "des", "la", "le", "les", "et", "d", "l"}
+
+
+def is_bedetheque_author_url(url: str) -> bool:
+    u = urlparse((url or "").strip())
+    return (u.scheme in ("http", "https") and (u.hostname or "").endswith("bedetheque.com")
+            and u.path.startswith("/auteur-"))
+
+
+def _bdt_date(text: str) -> str | None:
+    """« le 05/04/1955 » → 1955-04-05, « 04/1955 » → 1955-04, « en 1955 » → 1955."""
+    m = _BDT_DATE.search(text or "")
+    if not m:
+        return None
+    a, b, year = m.groups()
+    if a and b:
+        return f"{year}-{int(b):02d}-{int(a):02d}"
+    if a:
+        return f"{year}-{int(a):02d}"
+    return year
+
+
+def _country_label(text: str) -> str | None:
+    """« JAPON » → « Japon », « ÉTATS-UNIS » → « États-Unis »."""
+    text = " ".join((text or "").split())
+    if not text:
+        return None
+    parts = re.split(r"([\s\-'])", text.lower())
+    out = [p if (p in _SMALL and i) or not p.strip(" -'") else p[:1].upper() + p[1:] for i, p in enumerate(parts)]
+    return "".join(out)
+
+
+def parse_bedetheque_author(page: str) -> dict:
+    """Champs de fiche lus sur une page auteur Bedetheque (vides s'ils n'y sont pas)."""
+    from bs4 import BeautifulSoup
+    soup = BeautifulSoup(page, "html.parser")
+    out: dict = {"birth_date": None, "death_date": None, "country": None, "bio": None, "photo_link": None}
+    img = soup.select_one(".bdt-auh-photo img")
+    if img and img.get("src", "").startswith("http"):
+        out["photo_link"] = img["src"]
+    for dt in soup.select(".bdt-auh-facts dt"):
+        label = name_key(dt.get_text())
+        dd = dt.find_next_sibling("dd")
+        if dd is None:
+            continue
+        if label == "naissance":
+            country = dd.select_one(".bdt-country")
+            if country:
+                out["country"] = _country_label(country.get_text())
+                country.extract()
+            out["birth_date"] = _bdt_date(dd.get_text())
+        elif label == "deces":
+            out["death_date"] = _bdt_date(dd.get_text())
+    paras = [" ".join(p.get_text(" ").split()) for p in soup.select(".bdt-auteur-bio .bdt-bio p")]
+    paras = [p for p in paras if p and not p.startswith("Texte ©")]
+    if paras:
+        out["bio"] = "\n\n".join(paras)
+    return out
+
+
+async def fetch_bedetheque_author(url: str) -> dict:
+    """Fiche depuis la page auteur Bedetheque. ValueError si l'adresse n'en est pas une,
+    ServiceError si le site ne répond pas ou bloque les requêtes automatiques."""
+    from .http_client import BEDETHEQUE
+    if not is_bedetheque_author_url(url):
+        raise ValueError("Adresse de page auteur Bedetheque attendue (https://www.bedetheque.com/auteur-…)")
+    resp = await BEDETHEQUE.get(url.strip())
+    data = parse_bedetheque_author(resp.text)
+    data["bedetheque_url"] = url.strip()
+    return data

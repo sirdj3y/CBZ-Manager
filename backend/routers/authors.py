@@ -144,9 +144,12 @@ async def refresh_profile(body: AuthorNameIn, db: AsyncSession = Depends(get_db)
 
 @router.post("/profile/preview", dependencies=[Depends(require_permission("library.metadata_edit"))])
 async def preview_profile(body: AuthorPreviewIn, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """Lit un article Wikipédia pour pré-remplir « Éditer la fiche », sans rien enregistrer."""
+    """Lit un article Wikipédia ou une page auteur Bedetheque pour pré-remplir « Éditer la
+    fiche », sans rien enregistrer."""
     await _assert_known_author(db, current_user, body.name)
     try:
+        if svc.is_bedetheque_author_url(body.url):
+            return await svc.fetch_bedetheque_author(body.url)  # issue #41
         data = await svc.lookup(body.name, url=body.url, with_photo=False)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -185,6 +188,10 @@ async def edit_profile(body: AuthorEditIn, db: AsyncSession = Depends(get_db), c
             photo = await svc.download_photo(f["photo_link"])
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
+        except ServiceError as e:
+            if e.kind != "not_found":
+                raise
+            raise HTTPException(status_code=400, detail="Image introuvable à cette adresse")
 
     if p is None:
         p = AuthorProfile(name_key=svc.name_key(body.name), name=body.name.strip(), photo_version=0, locked=False)
