@@ -502,7 +502,7 @@ function fmtRelative(iso) {
               <div
                 v-for="sl in smartListsStore.lists" :key="sl.id"
                 class="smart-list-row smart-list-row-section"
-                :class="{ 'smart-list-row-dragging': draggedListId === sl.id }"
+                :class="{ 'smart-list-row-dragging': draggedListId === sl.id, 'smart-list-row-menu-open': smartListMenuId === sl.id }"
                 draggable="true"
                 @dragstart="onDragStart(sl)"
                 @dragover.prevent="onDragOver(sl)"
@@ -1176,11 +1176,6 @@ function fmtRelative(iso) {
 .nav-inline-menu-wrap { flex-shrink: 0; margin-right: 4px; }
 .smart-list-row { display: flex; align-items: center; }
 .smart-list-link { flex: 1; min-width: 0; }
-/* Pas de badge de comptage sur chaque smart list (contrairement à Séries/Albums/Auteurs) :
-   un badge et le bouton "..." qui partagent le même espace se sont révélés peu fiables au
-   clic (l'un pouvait rester au-dessus de l'autre selon le survol) — un bouton "..." seul,
-   toujours à sa place, est plus sûr que de retenter l'alignement. Le nombre reste consultable
-   en un clic sur la fiche de la liste. */
 .nav-header-btn-sub { opacity: 0; }
 .smart-list-row:hover .nav-header-btn-sub { opacity: 1; }
 .nav-empty-hint { padding: 6px 24px; font-size: 0.78rem; color: var(--muted); font-style: italic; }
@@ -1214,9 +1209,26 @@ function fmtRelative(iso) {
 /* Listes en section (menu déplié) : entrées de premier niveau, sans l'arborescence. */
 .smart-list-row-section::before, .smart-list-row-section::after { display: none; }
 .smart-list-row .nav-item { width: auto; margin-right: 0; }
-.smart-list-row-section .nav-inline-menu-wrap { margin-right: 8px; }
 .nav-icon-list { font-size: 17px; color: var(--muted); }
-.nav-count-list { margin-right: -4px; }
+/* Listes en section : la ligne a la même largeur que Séries/Albums/Auteurs, pour que les
+   nombres s'alignent ; le bouton « ⋮ » se pose sur le nombre et le remplace au survol (ou
+   menu ouvert). Bascule pilotée par une seule règle de survol sur la ligne : le nombre est
+   masqué (visibility) pendant que le bouton reçoit les clics, jamais les deux à la fois. */
+.smart-list-row-section .smart-list-link { margin-right: 8px; }
+.smart-list-row-section .nav-inline-menu-wrap {
+  position: absolute; top: 0; bottom: 0; right: 12px; margin: 0;
+  display: flex; align-items: center;
+}
+.smart-list-row-section .nav-header-btn-sub { opacity: 0; pointer-events: none; margin: 0; }
+.smart-list-row-section:hover .nav-header-btn-sub,
+.smart-list-row-section.smart-list-row-menu-open .nav-header-btn-sub { opacity: 1; pointer-events: auto; }
+.smart-list-row-section:hover .nav-count-list,
+.smart-list-row-section.smart-list-row-menu-open .nav-count-list { visibility: hidden; }
+/* Écran tactile (pas de survol) : le bouton reste accessible, à la place du nombre. */
+@media (hover: none) {
+  .smart-list-row-section .nav-header-btn-sub { opacity: 1; pointer-events: auto; }
+  .smart-list-row-section .nav-count-list { visibility: hidden; }
+}
 
 
 /* Flyout "Smart list" en mode sidebar réduite — même chrome que les autres popovers de

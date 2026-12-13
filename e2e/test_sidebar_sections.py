@@ -1,7 +1,7 @@
 """Menu de gauche : sections titrées (#26), puis remaniement (#28) — section Listes, sections
 repliables mémorisées, bouton Importer, entrées compactes en pastille, compteurs discrets,
 puis compte remis dans la barre du haut."""
-from helpers import goto, menu, in_viewport
+from helpers import gone, goto, menu, in_viewport
 
 
 def _titles(page):
@@ -67,3 +67,24 @@ def test_sections_du_menu(page):
     sidebar.screenshot(path="e2e/artifacts/sidebar-reduit.png")
     page.locator(".topbar-toggle").click()  # remet le menu déplié pour les autres tests
     page.locator(".sidebar:not(.sidebar-collapsed)").wait_for()
+
+
+def test_nombres_des_listes_alignes(page):
+    """Les nombres des listes s'alignent sur ceux de Séries/Albums/Auteurs ; le « ⋮ » prend
+    la place du nombre au survol et ouvre bien son menu."""
+    page.set_viewport_size({"width": 1280, "height": 900})
+    goto(page, "/")
+    series_count = page.locator(".nav-item", has_text="Séries").locator(".nav-count")
+    row = page.locator(".smart-list-row-section").first
+    row.wait_for()
+    list_count = row.locator(".nav-count-list")
+    right = lambda loc: (lambda b: b["x"] + b["width"])(loc.bounding_box())
+    assert abs(right(series_count) - right(list_count)) <= 1, (right(series_count), right(list_count))
+    page.locator(".sidebar").screenshot(path="e2e/artifacts/menu-listes-alignees.png")
+    row.hover()
+    assert not list_count.is_visible()
+    row.get_by_role("button", name="Options").click()
+    assert in_viewport(menu(page))
+    assert menu(page).get_by_text("Dupliquer").count() == 1
+    page.keyboard.press("Escape")
+    assert gone(menu(page))
