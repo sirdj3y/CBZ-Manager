@@ -86,6 +86,18 @@ watch(stats, async (val) => {
   animateBars()
 })
 
+// Les onglets sont en v-if : revenir sur « Bibliothèque » recrée les compteurs à 0, il faut
+// relancer leur animation (et celle des barres) une fois le DOM reconstruit.
+watch(activeTab, async (tab) => {
+  await nextTick()
+  if (tab === 'library' && stats.value) {
+    initCounters()
+    animateBars()
+  } else if (tab === 'mine' && myStats.value) {
+    animateRatingBars()
+  }
+})
+
 const myChartsReady = ref(false)
 watch(myStats, async (val) => {
   if (!val) return
