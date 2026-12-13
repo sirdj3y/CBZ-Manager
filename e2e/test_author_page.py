@@ -143,11 +143,15 @@ def test_fiche_auteur_en_ligne(page):
         assert box.locator("#ae-wikipedia").input_value() == "https://fr.wikipedia.org/wiki/Akira_Toriyama"
         assert box.locator("#ae-birth").input_value() == "1955-04-05"
         assert box.locator("#ae-gender").count() == 0  # plus de champ « Accord »
-        # « Importer » pour chaque source (issue #41) ; actif dès qu'un lien est saisi.
-        assert box.locator("[data-testid=import-bedetheque]").is_disabled()
+        # Un seul « Importer » pour les deux liens (issue #42) : actif dès qu'un lien est saisi.
+        assert box.locator("[data-testid=import-fiches]").count() == 1
+        assert box.locator("[data-testid=import-wikipedia], [data-testid=import-bedetheque]").count() == 0
+        box.locator("#ae-wikipedia").fill("")
+        assert box.locator("[data-testid=import-fiches]").is_disabled()
         box.locator("#ae-bio").fill("Biographie écrite à la main.")
         box.locator("#ae-bedetheque").fill("https://www.bedetheque.com/auteur-5837-BD-Toriyama-Akira.html")
-        assert box.locator("[data-testid=import-bedetheque]").is_enabled()
+        assert box.locator("[data-testid=import-fiches]").is_enabled()
+        box.locator("#ae-wikipedia").fill("https://fr.wikipedia.org/wiki/Akira_Toriyama")
         box.locator("#ae-photo").fill("")
         page.wait_for_timeout(500)
         page.screenshot(path="e2e/artifacts/fiche-auteur-edition.png")

@@ -17,7 +17,7 @@ import { useAuthStore } from '../stores/auth'
 import { useNotificationStore } from '../stores/notifications'
 import { authorsApi } from '../api/authors'
 import { useAuthorPhotosStore } from '../stores/authorPhotos'
-import { buildAuthorProfile, authorPath, authorNameKey } from '../utils/authorProfile'
+import { buildAuthorProfile, authorPath, authorNameKey, mergeImports } from '../utils/authorProfile'
 import { lifeYears, ageAt, formatPartialDate } from '../utils/authorDates'
 import { truncateForReadMore } from '../utils/text'
 
@@ -131,20 +131,28 @@ function openEdit() {
   editOpen.value = true
 }
 watch(() => form.value.photo_link, () => { previewBroken.value = false })
-// Importer depuis Wikipédia ou Bedetheque (issue #41) : remplit les champs trouvés sur la
-// page, sans rien enregistrer ; les liens de l'autre source sont gardés.
-async function importFrom(source) {
-  importing.value = source
-  const url = (source === 'bedetheque' ? form.value.bedetheque_url : form.value.wikipedia_url).trim()
+// Un seul « Importer » pour les deux liens (issues #41, #42) : lit chaque page renseignée,
+// Wikipédia d'abord puis Bedetheque pour compléter, sans rien enregistrer.
+const canImport = computed(() => !!(form.value.wikipedia_url?.trim() || form.value.bedetheque_url?.trim()))
+async function importFiches() {
+  const sources = [
+    ['Wikipédia', form.value.wikipedia_url.trim()],
+    ['Bedetheque', form.value.bedetheque_url.trim()],
+  ].filter(([, url]) => url)
+  importing.value = true
   try {
-    const { data } = await authorsApi.preview(profile.value.name, url)
-    for (const k of FORM_FIELDS) {
-      if (k !== 'bedetheque_url' && data[k]) form.value[k] = data[k]
-    }
-    if (source === 'wikipedia' && data.source_url) form.value.wikipedia_url = data.source_url
-    notif.success(`Fiche remplie depuis ${source === 'bedetheque' ? 'Bedetheque' : 'Wikipédia'} : vérifie puis enregistre`)
-  } catch (e) {
-    notif.error(e.response?.data?.detail || 'Impossible de lire cette page')
+    const settled = await Promise.allSettled(sources.map(([, url]) => authorsApi.preview(profile.value.name, url)))
+    const ok = [], failed = []
+    settled.forEach((r, i) => {
+      if (r.status === 'fulfilled') ok.push([sources[i][0], r.value.data])
+      else failed.push(`${sources[i][0]} : ${r.reason?.response?.data?.detail || 'impossible de lire cette page'}`)
+    })
+    const merged = mergeImports(ok.map(([, d]) => d), FORM_FIELDS.filter(k => k !== 'bedetheque_url'))
+    Object.assign(form.value, merged)
+    const wiki = ok.find(([name]) => name === 'Wikipédia')
+    if (wiki?.[1].source_url) form.value.wikipedia_url = wiki[1].source_url
+    if (ok.length) notif.success(`Fiche remplie depuis ${ok.map(([n]) => n).join(' et ')} : vérifie puis enregistre`)
+    for (const msg of failed) notif.error(msg)
   } finally {
     importing.value = false
   }
@@ -273,17 +281,14 @@ function plural(n, word) {
             <p class="author-edit-title">Éditer la fiche de {{ profile.name }}</p>
 
             <label class="form-label" for="ae-wikipedia">Page Wikipédia</label>
-            <div class="author-edit-row">
-              <input id="ae-wikipedia" v-model="form.wikipedia_url" class="form-control" type="url" placeholder="https://fr.wikipedia.org/wiki/…" />
-              <button type="button" class="btn btn-secondary btn-sm" data-testid="import-wikipedia" :disabled="!!importing || !form.wikipedia_url.trim()" @click="importFrom('wikipedia')">{{ importing === 'wikipedia' ? 'Lecture…' : 'Importer' }}</button>
-            </div>
+            <input id="ae-wikipedia" v-model="form.wikipedia_url" class="form-control" type="url" placeholder="https://fr.wikipedia.org/wiki/…" />
 
             <label class="form-label" for="ae-bedetheque">Page Bedetheque</label>
-            <div class="author-edit-row">
-              <input id="ae-bedetheque" v-model="form.bedetheque_url" class="form-control" type="url" placeholder="https://www.bedetheque.com/auteur-…" />
-              <button type="button" class="btn btn-secondary btn-sm" data-testid="import-bedetheque" :disabled="!!importing || !form.bedetheque_url.trim()" @click="importFrom('bedetheque')">{{ importing === 'bedetheque' ? 'Lecture…' : 'Importer' }}</button>
+            <input id="ae-bedetheque" v-model="form.bedetheque_url" class="form-control" type="url" placeholder="https://www.bedetheque.com/auteur-…" />
+            <div class="author-edit-import">
+              <button type="button" class="btn btn-secondary btn-sm" data-testid="import-fiches" :disabled="importing || !canImport" @click="importFiches">{{ importing ? 'Lecture…' : 'Importer' }}</button>
+              <p class="author-edit-help">Remplit les champs ci-dessous depuis les pages renseignées (Wikipédia d'abord, Bedetheque complète).</p>
             </div>
-            <p class="author-edit-help">Importer remplit les champs ci-dessous depuis la page indiquée.</p>
 
             <label class="form-label" for="ae-photo">Lien de la photo</label>
             <div class="author-edit-row">
@@ -471,6 +476,8 @@ function plural(n, word) {
 .author-edit-bio { resize: vertical; min-height: 110px; }
 .author-edit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .author-edit-help { font-size: 0.76rem; color: var(--muted); }
+.author-edit-import { display: flex; align-items: center; gap: 10px; }
+.author-edit-import .btn { flex-shrink: 0; }
 .author-edit-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
 
 .author-empty { padding: 40px 0; text-align: center; color: var(--muted); font-size: 0.9rem; }

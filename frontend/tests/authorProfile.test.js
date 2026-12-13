@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildAuthorProfile, splitNames, authorPath } from '../src/utils/authorProfile'
-import { authorNameKey } from '../src/utils/authorProfile'
+import { authorNameKey, mergeImports } from '../src/utils/authorProfile'
 
 const tomes = [
   { id: 1, series_id: 10, series_name: 'Astérix', writer: 'René Goscinny', penciller: 'Albert Uderzo', year: '1961', user_is_read: true },
@@ -45,5 +45,18 @@ describe('authorNameKey', () => {
     expect(authorNameKey('  Gérard   CALVI ')).toBe('gerard calvi')
     expect(authorNameKey('Hergé')).toBe(authorNameKey('herge'))
     expect(authorNameKey('')).toBe('')
+  })
+})
+
+describe('mergeImports', () => {
+  it('garde la première valeur non vide de chaque champ', () => {
+    const wiki = { bio: 'Bio Wikipédia', birth_date: '1955-04-05', photo_link: '' }
+    const bdt = { bio: 'Bio Bedetheque', birth_date: '1955', photo_link: 'https://bdt/photo.jpg', country: 'Japon' }
+    expect(mergeImports([wiki, bdt], ['bio', 'birth_date', 'photo_link', 'country', 'death_date'])).toEqual({
+      bio: 'Bio Wikipédia', birth_date: '1955-04-05', photo_link: 'https://bdt/photo.jpg', country: 'Japon',
+    })
+  })
+  it('ignore une source absente', () => {
+    expect(mergeImports([null, { bio: 'x' }], ['bio'])).toEqual({ bio: 'x' })
   })
 })

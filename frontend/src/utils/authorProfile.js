@@ -91,3 +91,15 @@ export function buildAuthorProfile(name, tomes, seriesList = []) {
     collaborators: [...collaborators.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
   }
 }
+
+// Import de fiche (issue #42) : fusionne les fiches lues (Wikipédia d'abord, puis Bedetheque),
+// la première valeur non vide de chaque champ gagne.
+export function mergeImports(results, fields) {
+  const out = {}
+  for (const data of results) {
+    for (const k of fields) {
+      if (data?.[k] && !out[k]) out[k] = data[k]
+    }
+  }
+  return out
+}
