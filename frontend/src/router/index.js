@@ -3,6 +3,26 @@ import { useAuthStore } from '../stores/auth'
 
 const router = createRouter({
   history: createWebHistory(),
+  // Nouvelle page : en haut. Précédent/Suivant : position retrouvée. Même page dont seuls
+  // les paramètres changent (onglet, filtre ?tab=…) : on ne bouge pas.
+  scrollBehavior(to, from, savedPosition) {
+    // Le contenu de la page précédente se recharge après coup : on attend qu'elle soit assez
+    // haute pour retrouver la position (1,5 s au plus).
+    if (savedPosition) {
+      return new Promise((resolve) => {
+        const start = Date.now()
+        const tryScroll = () => {
+          const tallEnough = document.documentElement.scrollHeight >= savedPosition.top + window.innerHeight
+          if (tallEnough || Date.now() - start > 1500) resolve(savedPosition)
+          else requestAnimationFrame(tryScroll)
+        }
+        tryScroll()
+      })
+    }
+    if (to.hash) return { el: to.hash }
+    if (to.path === from.path) return false
+    return { top: 0 }
+  },
   routes: [
     { path: '/login',      name: 'login',        component: () => import('../views/LoginView.vue') },
     { path: '/',           name: 'home',         component: () => import('../views/HomeView.vue'), meta: { permission: 'library.read' } },

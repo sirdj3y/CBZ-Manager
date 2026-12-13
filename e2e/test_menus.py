@@ -113,3 +113,21 @@ def test_controles_natifs_suivent_le_theme(page):
     page.locator('button[aria-label="Mode sombre"], button[aria-label="Mode clair"]').first.click()
     page.wait_for_timeout(200)
     assert scheme() == ("light" if dark_now else "dark")
+
+
+def test_nouvelle_page_en_haut(page):
+    """Changer de page place en haut de la nouvelle page (elle restait défilée) ; Précédent
+    retrouve la position."""
+    page.set_viewport_size({"width": 1280, "height": 400})
+    goto(page, "/")
+    page.wait_for_function("document.documentElement.scrollHeight > window.innerHeight + 300")
+    page.evaluate("window.scrollTo(0, 300)")
+    page.wait_for_function("window.scrollY > 100")
+    before = page.evaluate("window.scrollY")
+    page.locator(".sidebar .nav-item", has_text="Albums").first.click()
+    page.wait_for_url("**/books")
+    page.wait_for_function("document.documentElement.scrollHeight > window.innerHeight + 100")
+    assert page.evaluate("window.scrollY") == 0
+    page.go_back()
+    page.wait_for_url(lambda u: u.endswith("/"))
+    page.wait_for_function(f"Math.abs(window.scrollY - {before}) < 5")
