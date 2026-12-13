@@ -243,6 +243,22 @@ async def edit_profile(body: AuthorEditIn, db: AsyncSession = Depends(get_db), c
     return _out(p)
 
 
+@router.post("/sync", dependencies=[Depends(require_permission("library.metadata_edit"))])
+async def start_sync():
+    """« Mettre à jour les auteurs et éditeurs » (menu Scanner, issue #44)."""
+    from ..services import author_sync
+    if not settings.AUTHOR_ONLINE_LOOKUP:
+        raise HTTPException(status_code=409, detail="La recherche en ligne des fiches est désactivée")
+    author_sync.start_manual()
+    return author_sync.progress
+
+
+@router.get("/sync", dependencies=[Depends(require_permission("library.metadata_edit"))])
+async def sync_status():
+    from ..services import author_sync
+    return {**author_sync.progress, "status": "running" if author_sync.running() else author_sync.progress["status"]}
+
+
 @router.get("/photos", dependencies=[Depends(require_permission("library.read"))])
 async def list_photos(db: AsyncSession = Depends(get_db)):
     """Photos connues, pour la page Auteurs et la recherche : [{name_key, photo_url}]."""

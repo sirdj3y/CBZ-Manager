@@ -35,6 +35,8 @@ class FakeBedetheque:
             return httpx.Response(200, text=BDT_PAGE)
         if "/auteur-80-" in url:  # page sans photo, dates ni biographie
             return httpx.Response(200, text='<div class="bdt-auh-photo"><span class="bdt-img is-absente"></span></div>')
+        if "/serie-90-BD-Lou__10000.html" in url:
+            return httpx.Response(200, text=(FIX / "serie.html").read_text())
         if url.endswith(".jpg"):
             return httpx.Response(200, content=_jpeg())
         return httpx.Response(404)
@@ -180,3 +182,39 @@ def test_page_bedetheque_vide(scanned, wiki, bdt):
     asyncio.run(author_sync.fetch_missing())
     p = scanned.get("/api/authors/profile", params={"name": "Auteur Vide"}).json()
     assert p["status"] == "not_found" and p["photo_url"] is None, (p, bdt.calls)
+
+
+def test_mettre_a_jour_les_auteurs_lit_les_pages_serie(scanned, wiki, bdt):
+    """Menu Scanner › « Mettre à jour les auteurs et éditeurs » (issue #44) : lit les pages
+    série dont un auteur n'a pas encore de lien, puis les fiches."""
+    tome = _credit(scanned, "Julien Neel", 3)
+    asyncio.run(_forget("julien neel"))
+    asyncio.run(_set_series_url(tome["series_id"], "https://www.bedetheque.com/serie-90-BD-Lou.html"))
+    try:
+        stats = asyncio.run(author_sync.fetch_missing(read_series=True))
+        assert any("serie-90-BD-Lou__10000" in c for c in bdt.calls)
+        assert stats["bedetheque"]["found"] >= 1
+        p = scanned.get("/api/authors/profile", params={"name": "Julien Neel"}).json()
+        assert p["source"] == "bedetheque" and p["birth_date"] == "1976-04-26"
+        # Lien désormais connu : la page série n'est plus relue.
+        n = sum("serie-90" in c for c in bdt.calls)
+        asyncio.run(author_sync.fetch_missing(read_series=True))
+        assert sum("serie-90" in c for c in bdt.calls) == n
+        logs = scanned.get("/api/logs").json()
+        items = logs.get("items", logs) if isinstance(logs, dict) else logs
+        assert any("pages série lues" in (l.get("description") or "") for l in items)
+        # État exposé au menu Scanner.
+        r = scanned.get("/api/authors/sync")
+        assert r.status_code == 200 and r.json()["status"] in ("idle", "done", "running")
+    finally:
+        asyncio.run(_set_series_url(tome["series_id"], None))
+
+
+async def _set_series_url(series_id, url):
+    from backend.database import AsyncSessionLocal
+    from backend.models.db_models import Series
+    async with AsyncSessionLocal() as db:
+        s = await db.get(Series, series_id)
+        s.bedetheque_url = url
+        await db.commit()
+

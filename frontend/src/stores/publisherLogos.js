@@ -10,8 +10,8 @@ export const usePublisherLogosStore = defineStore('publisherLogos', () => {
   const loaded = ref(false)
   let pending = null
 
-  function ensure() {
-    if (loaded.value) return Promise.resolve()
+  function ensure(force = false) {
+    if (loaded.value && !force) return Promise.resolve()
     if (!pending) {
       pending = publishersApi.logos()
         .then(({ data }) => {

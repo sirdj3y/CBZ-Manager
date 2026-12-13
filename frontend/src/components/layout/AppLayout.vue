@@ -4,6 +4,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useLibraryStore } from '../../stores/library'
 import { useThemeStore } from '../../stores/theme'
 import { useMissingAlbumsStore } from '../../stores/missingAlbums'
+import { useAuthorSyncStore } from '../../stores/authorSync'
 import { useSecurityAlertsStore } from '../../stores/securityAlerts'
 import { useNewContentStore } from '../../stores/newContent'
 import { useAuthStore } from '../../stores/auth'
@@ -29,6 +30,7 @@ const router = useRouter()
 const route = useRoute()
 const library = useLibraryStore()
 const missingAlbumsStore = useMissingAlbumsStore()
+const authorSync = useAuthorSyncStore()
 const securityAlertsStore = useSecurityAlertsStore()
 const newContentStore = useNewContentStore()
 const authStore = useAuthStore()
@@ -209,7 +211,13 @@ const authorsCount = computed(() => library.authors.authors.length)
 // d'entrée, accessible depuis n'importe quelle page (inspiré du menu "Scanner" de Plex).
 const fileScanRunning = computed(() => library.scanProgress.status === 'running')
 const metaScanRunning = computed(() => missingAlbumsStore.scanProgress.status === 'running' || missingAlbumsStore.scanProgress.status === 'pending')
-const anyScanRunning = computed(() => fileScanRunning.value || metaScanRunning.value)
+const authorSyncRunning = computed(() => authorSync.progress.status === 'running')
+const scanAllRunning = ref(false)
+const anyScanRunning = computed(() => fileScanRunning.value || metaScanRunning.value || authorSyncRunning.value || scanAllRunning.value)
+const canScanFiles = computed(() => authStore.hasPermission('library.scan'))
+const canScanMissing = computed(() => authStore.hasPermission('library.missing_albums'))
+const canSyncAuthors = computed(() => authStore.hasPermission('library.metadata_edit'))
+const AUTHOR_SYNC_PHASES = { series: 'Séries', authors: 'Auteurs', publishers: 'Éditeurs' }
 
 const showScanMenu = ref(false)
 
@@ -332,6 +340,42 @@ function triggerFileScan() {
 }
 function triggerMetadataScan() {
   if (!metaScanRunning.value) missingAlbumsStore.triggerScan()
+}
+async function triggerAuthorSync() {
+  if (authorSyncRunning.value) return
+  try {
+    await authorSync.trigger()
+  } catch (e) {
+    notif.error(e.response?.data?.detail || 'Mise à jour des auteurs impossible')
+  }
+}
+// « Tout scanner » (issue #44) : fichiers, puis albums manquants (qui lisent les pages série
+// et relèvent au passage les liens auteur), puis auteurs et éditeurs, chacun après le
+// précédent. Les étapes non autorisées pour ce compte sont sautées.
+const waitUntil = (cond) => new Promise(resolve => {
+  const t = setInterval(() => { if (cond()) { clearInterval(t); resolve() } }, 1000)
+})
+async function triggerScanAll() {
+  if (anyScanRunning.value) return
+  scanAllRunning.value = true
+  try {
+    if (canScanFiles.value) {
+      await library.triggerScan()
+      await waitUntil(() => !fileScanRunning.value)
+    }
+    if (canScanMissing.value) {
+      await missingAlbumsStore.triggerScan()
+      await waitUntil(() => !metaScanRunning.value)
+    }
+    if (canSyncAuthors.value) {
+      await authorSync.trigger()
+      await waitUntil(() => !authorSyncRunning.value)
+    }
+  } catch (e) {
+    notif.error(e.response?.data?.detail || 'Scan interrompu')
+  } finally {
+    scanAllRunning.value = false
+  }
 }
 function openAccountPage() {
   router.push('/account')
@@ -662,6 +706,9 @@ function fmtRelative(iso) {
           <span v-else-if="metaScanRunning" class="topbar-scan">
             {{ missingAlbumsStore.scanProgress.processed }}/{{ missingAlbumsStore.scanProgress.total }}
           </span>
+          <span v-else-if="authorSyncRunning" class="topbar-scan" data-testid="author-sync-progress">
+            {{ AUTHOR_SYNC_PHASES[authorSync.progress.phase] || 'Auteurs' }} {{ authorSync.progress.processed }}/{{ authorSync.progress.total }}
+          </span>
 
           <!-- Mode sombre -->
           <Hint :label="themeStore.isDark ? 'Mode clair' : 'Mode sombre'">
@@ -712,18 +759,25 @@ function fmtRelative(iso) {
           </Hint>
 
           <!-- Menu "Scanner" -->
-          <DropdownMenu v-if="authStore.hasPermission('library.scan') || authStore.hasPermission('library.missing_albums')" v-model:open="showScanMenu" :modal="false">
+          <DropdownMenu v-if="canScanFiles || canScanMissing || canSyncAuthors" v-model:open="showScanMenu" :modal="false">
             <DropdownMenuTrigger as-child>
               <button title="Scanner" aria-label="Scanner" class="btn btn-ghost topbar-scan-trigger" :class="{ 'topbar-scan-btn-active': showScanMenu }">
                 <SvgIcon name="refresh" :class="{ spin: anyScanRunning }" style="font-size:18px" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" class="min-w-[260px]">
-              <DropdownMenuItem v-if="authStore.hasPermission('library.scan')" :disabled="fileScanRunning" @select="triggerFileScan">
-                Scanner les fichiers de la bibliothèque
+            <DropdownMenuContent align="end" class="min-w-[290px]">
+              <DropdownMenuItem v-if="canScanFiles" :disabled="fileScanRunning || scanAllRunning" @select="triggerFileScan">
+                Scanner les fichiers
               </DropdownMenuItem>
-              <DropdownMenuItem v-if="authStore.hasPermission('library.missing_albums')" :disabled="metaScanRunning" @select="triggerMetadataScan">
-                Actualiser toutes les métadonnées
+              <DropdownMenuItem v-if="canScanMissing" :disabled="metaScanRunning || scanAllRunning" @select="triggerMetadataScan">
+                Chercher les albums manquants
+              </DropdownMenuItem>
+              <DropdownMenuItem v-if="canSyncAuthors" :disabled="authorSyncRunning || scanAllRunning" @select="triggerAuthorSync">
+                Mettre à jour les auteurs et éditeurs
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem :disabled="anyScanRunning" @select="triggerScanAll">
+                Tout scanner
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -758,6 +812,12 @@ function fmtRelative(iso) {
         <div
           class="scan-bar-fill"
           :style="{ width: missingAlbumsStore.scanProgress.total ? `${(missingAlbumsStore.scanProgress.processed / missingAlbumsStore.scanProgress.total) * 100}%` : '5%' }"
+        />
+      </div>
+      <div v-else-if="authorSyncRunning" class="scan-bar">
+        <div
+          class="scan-bar-fill"
+          :style="{ width: authorSync.progress.total ? `${(authorSync.progress.processed / authorSync.progress.total) * 100}%` : '5%' }"
         />
       </div>
 

@@ -12,6 +12,21 @@ def test_menus_du_haut(page, label):
     assert gone(menu(page))
 
 
+def test_menu_scanner_entrees(page):
+    """Menu Scanner (issue #44) : quatre entrées, « Tout scanner » enchaîne les trois scans."""
+    goto(page, "/")
+    page.locator('button[aria-label="Scanner"]').click()
+    items = [t.strip() for t in menu(page).locator("[data-slot=dropdown-menu-item]").all_inner_texts()]
+    assert items == ["Scanner les fichiers", "Chercher les albums manquants",
+                     "Mettre à jour les auteurs et éditeurs", "Tout scanner"], items
+    page.wait_for_timeout(400)
+    menu(page).screenshot(path="e2e/artifacts/menu-scanner.png")
+    menu(page).get_by_text("Tout scanner").click()
+    # Le scan des fichiers démarre, puis les suivants : à la fin, plus rien ne tourne.
+    page.locator(".topbar-scan-trigger .spin").wait_for(timeout=10000)
+    page.locator(".topbar-scan-trigger .spin").wait_for(state="detached", timeout=60000)
+
+
 def test_menu_carte_serie(page):
     goto(page, "/series")
     card = page.locator(".series-card").first

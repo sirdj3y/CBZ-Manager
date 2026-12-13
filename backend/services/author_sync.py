@@ -31,6 +31,36 @@ DELAY = 30.0
 _timer: asyncio.TimerHandle | None = None
 _task: asyncio.Task | None = None
 _again = False
+# Progression du passage en cours, pour le menu « Scanner » (issue #44). phase : "series"
+# (lecture des pages série pour relever les liens auteur), "authors", "publishers".
+progress: dict = {"status": "idle", "phase": None, "processed": 0, "total": 0}
+
+
+def _phase(name: str, total: int) -> None:
+    progress.update(phase=name, processed=0, total=total)
+
+
+def _step() -> None:
+    progress["processed"] += 1
+
+
+def running() -> bool:
+    return _task is not None and not _task.done()
+
+
+def start_manual() -> bool:
+    """« Mettre à jour les auteurs et éditeurs » (menu Scanner, issue #44) : passage
+    immédiat, qui lit d'abord les pages série utiles pour relever les liens auteur manquants.
+    False si un passage tourne déjà (sa progression est celle affichée)."""
+    global _task, _timer
+    if running():
+        return False
+    if _timer is not None:
+        _timer.cancel()
+        _timer = None
+    progress.update(status="running", phase=None, processed=0, total=0)
+    _task = asyncio.get_running_loop().create_task(_run(read_series=True))
+    return True
 
 
 def enabled() -> bool:
@@ -133,7 +163,9 @@ async def fetch_bedetheque(db, pending) -> dict:
     if not pending:
         return stats
     log.info("Fiches auteur Bedetheque : %d à lire", len(pending))
+    _phase("authors", len(pending))
     for name, url in pending:
+        _step()
         key = svc.name_key(name)
         p = (await db.execute(select(AuthorProfile).where(AuthorProfile.name_key == key))).scalar_one_or_none()
         link = (await db.execute(select(BedethequeAuthorLink).where(BedethequeAuthorLink.name_key == key))).scalar_one()
@@ -177,7 +209,9 @@ async def _fetch_all(db, names, lookup, save, label: str) -> dict:
     if not names:
         return stats
     log.info("Fiches %s : %d à récupérer", label, len(names))
+    _phase("authors" if label == "auteur" else "publishers", len(names))
     for name in names:
+        _step()
         try:
             data = await lookup(name)
         except ServiceError as e:
@@ -192,14 +226,59 @@ async def _fetch_all(db, names, lookup, save, label: str) -> dict:
     return stats
 
 
-async def fetch_missing() -> dict:
+async def series_to_read(db) -> list[tuple[int, str]]:
+    """[(id, lien Bedetheque)] des séries dont un auteur n'a pas encore de lien relevé."""
+    from ..models.db_models import AuthorProfile, BedethequeAuthorLink, Metadata, Series, Tome
+    linked = set((await db.execute(select(BedethequeAuthorLink.name_key))).scalars().all())
+    locked = set((await db.execute(select(AuthorProfile.name_key).where(AuthorProfile.locked.is_(True)))).scalars().all())
+    rows = (await db.execute(
+        select(Series.id, Series.bedetheque_url, Metadata.Writer, Metadata.Penciller)
+        .join(Tome, Tome.series_id == Series.id).join(Metadata, Metadata.tome_id == Tome.id)
+        .where(Series.bedetheque_url.isnot(None))
+    )).all()
+    out: dict[int, str] = {}
+    for sid, url, writer, penciller in rows:
+        if sid in out:
+            continue
+        keys = {svc.name_key(n) for f in (writer, penciller) for n in (f or "").split(",")} - {""}
+        if keys - linked - locked:
+            out[sid] = url
+    return sorted(out.items())
+
+
+async def read_series_pages(db) -> dict:
+    """Lit les pages série utiles (liens relevés par scraper_bedetheque.get_page). S'arrête
+    si Bedetheque ne répond pas ou bloque."""
+    from . import scraper_bedetheque as bd
+    todo = await series_to_read(db)
+    _phase("series", len(todo))
+    stats = {"read": 0, "stopped": False}
+    for _sid, url in todo:
+        try:
+            await bd.get_page(bd._series_all_url(url))
+            stats["read"] += 1
+        except ServiceError as e:
+            if e.kind != "not_found":
+                log.warning("Pages série Bedetheque : arrêt (%s)", e.message)
+                stats["stopped"] = True
+                break
+        finally:
+            _step()
+    return stats
+
+
+async def fetch_missing(read_series: bool = False) -> dict:
     """Un passage complet. Renvoie {"found", "not_found", "stopped"}."""
     from ..database import AsyncSessionLocal
     from .activity import log as activity_log
     from . import scraper_bedetheque as bd
     async with AsyncSessionLocal() as db:
+        series_stats = {"read": 0, "stopped": False}
+        if read_series:
+            series_stats = await read_series_pages(db)
         await save_links(db, bd.take_pending_links())
         bdt = await fetch_bedetheque(db, await bedetheque_pending(db))
+        bdt["stopped"] = bdt["stopped"] or series_stats["stopped"]
         stats = await _fetch_all(db, await missing_authors(db), svc.lookup, svc.save_lookup, "auteur")
         stats["bedetheque"] = bdt
         pub = {"found": 0, "not_found": 0, "stopped": stats["stopped"]}
@@ -207,6 +286,8 @@ async def fetch_missing() -> dict:
             pub = await _fetch_all(db, await missing_publishers(db), psvc.lookup, psvc.save_lookup, "éditeur")
         stats["publishers"] = pub
         parts = []
+        if series_stats["read"]:
+            parts.append(f"{series_stats['read']} pages série lues")
         if bdt["found"]:
             parts.append(f"Bedetheque : {bdt['found']} fiches auteur")
         if stats["found"] or stats["not_found"]:
@@ -214,8 +295,10 @@ async def fetch_missing() -> dict:
         if pub["found"] or pub["not_found"]:
             parts.append(f"éditeurs : {pub['found']} trouvées, {pub['not_found']} sans fiche")
         stopped = stats["stopped"] or pub["stopped"]
-        if parts or stopped or bdt["stopped"]:
-            msg = "Fiches récupérées, " + " ; ".join(parts) if parts else "Fiches non récupérées"
+        if parts or stopped or bdt["stopped"] or read_series:
+            msg = ("Fiches récupérées, " + " ; ".join(parts) if parts
+                   else "Auteurs et éditeurs déjà à jour" if read_series and not (stopped or bdt["stopped"])
+                   else "Fiches non récupérées")
             if bdt["stopped"]:
                 msg += " (Bedetheque ne répond pas ou bloque les requêtes automatiques : Wikipédia seul, reprise plus tard)"
             if stopped:
@@ -225,12 +308,15 @@ async def fetch_missing() -> dict:
     return stats
 
 
-async def _run() -> None:
+async def _run(read_series: bool = False) -> None:
     global _again
+    progress.update(status="running", phase=None, processed=0, total=0)
     try:
-        await fetch_missing()
+        await fetch_missing(read_series=read_series)
+        progress["status"] = "done"
     except Exception:
         log.exception("Récupération des fiches auteur échouée")
+        progress["status"] = "error"
     finally:
         if _again:
             _again = False
