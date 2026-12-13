@@ -80,6 +80,10 @@ def test_nombres_des_listes_alignes(page):
     list_count = row.locator(".nav-count-list")
     right = lambda loc: (lambda b: b["x"] + b["width"])(loc.bounding_box())
     assert abs(right(series_count) - right(list_count)) <= 1, (right(series_count), right(list_count))
+    # Le « + » de « Nouvelle liste » est centré au-dessus des nombres.
+    center = lambda loc: (lambda b: b["x"] + b["width"] / 2)(loc.bounding_box())
+    plus = page.get_by_role("button", name="Nouvelle liste", exact=True)
+    assert abs(center(plus) - center(list_count)) <= 1, (center(plus), center(list_count))
     page.locator(".sidebar").screenshot(path="e2e/artifacts/menu-listes-alignees.png")
     row.hover()
     assert not list_count.is_visible()

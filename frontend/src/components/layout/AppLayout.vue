@@ -1000,7 +1000,7 @@ function fmtRelative(iso) {
 .nav-section-chevron { width: 12px; height: 12px; font-size: 12px; opacity: 0.7; transition: opacity 0.12s, transform 0.15s; }
 .nav-section-head:hover .nav-section-chevron { opacity: 1; }
 .nav-section-chevron-folded { transform: rotate(-90deg); }
-.nav-section-add { margin-top: 4px; }
+.nav-section-head .nav-section-add { margin-top: 4px; margin-right: 8px; } /* centré au-dessus des nombres des listes */
 /* Trait pleine largeur entre les blocs du menu (navigation, Favoris, Listes, Outils). */
 .nav-block-sep { height: 1px; background: var(--border); margin: 10px 0 8px; flex-shrink: 0; }
 
