@@ -17,7 +17,7 @@ import { useAuthStore } from '../stores/auth'
 import { useNotificationStore } from '../stores/notifications'
 import { authorsApi } from '../api/authors'
 import { useAuthorPhotosStore } from '../stores/authorPhotos'
-import { buildAuthorProfile, authorPath, authorNameKey, mergeImports } from '../utils/authorProfile'
+import { buildAuthorProfile, authorPath, authorNameKey, mergeImports, importSources } from '../utils/authorProfile'
 import { lifeYears, ageAt, formatPartialDate } from '../utils/authorDates'
 import { truncateForReadMore } from '../utils/text'
 
@@ -132,13 +132,10 @@ function openEdit() {
 }
 watch(() => form.value.photo_link, () => { previewBroken.value = false })
 // Un seul « Importer » pour les deux liens (issues #41, #42) : lit chaque page renseignée,
-// Wikipédia d'abord puis Bedetheque pour compléter, sans rien enregistrer.
+// Bedetheque d'abord puis Wikipédia pour compléter, sans rien enregistrer.
 const canImport = computed(() => !!(form.value.wikipedia_url?.trim() || form.value.bedetheque_url?.trim()))
 async function importFiches() {
-  const sources = [
-    ['Wikipédia', form.value.wikipedia_url.trim()],
-    ['Bedetheque', form.value.bedetheque_url.trim()],
-  ].filter(([, url]) => url)
+  const sources = importSources(form.value)
   importing.value = true
   try {
     const settled = await Promise.allSettled(sources.map(([, url]) => authorsApi.preview(profile.value.name, url)))

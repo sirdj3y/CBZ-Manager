@@ -92,7 +92,7 @@ export function buildAuthorProfile(name, tomes, seriesList = []) {
   }
 }
 
-// Import de fiche (issue #42) : fusionne les fiches lues (Wikipédia d'abord, puis Bedetheque),
+// Import de fiche (issue #42) : fusionne les fiches lues dans l'ordre de priorité (Bedetheque d'abord, puis Wikipédia),
 // la première valeur non vide de chaque champ gagne.
 export function mergeImports(results, fields) {
   const out = {}
@@ -102,4 +102,12 @@ export function mergeImports(results, fields) {
     }
   }
   return out
+}
+
+// Pages à lire pour « Récupérer », par ordre de priorité : Bedetheque, puis Wikipédia.
+export function importSources(form) {
+  return [
+    ['Bedetheque', (form.bedetheque_url || '').trim()],
+    ['Wikipédia', (form.wikipedia_url || '').trim()],
+  ].filter(([, url]) => url)
 }

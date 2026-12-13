@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildAuthorProfile, splitNames, authorPath } from '../src/utils/authorProfile'
-import { authorNameKey, mergeImports } from '../src/utils/authorProfile'
+import { authorNameKey, mergeImports, importSources } from '../src/utils/authorProfile'
 
 const tomes = [
   { id: 1, series_id: 10, series_name: 'Astérix', writer: 'René Goscinny', penciller: 'Albert Uderzo', year: '1961', user_is_read: true },
@@ -58,5 +58,14 @@ describe('mergeImports', () => {
   })
   it('ignore une source absente', () => {
     expect(mergeImports([null, { bio: 'x' }], ['bio'])).toEqual({ bio: 'x' })
+  })
+})
+
+describe('importSources', () => {
+  it('lit Bedetheque avant Wikipédia, et seulement les liens renseignés', () => {
+    expect(importSources({ wikipedia_url: ' https://fr.wikipedia.org/wiki/X ', bedetheque_url: 'https://www.bedetheque.com/auteur-1-BD-X.html' }))
+      .toEqual([['Bedetheque', 'https://www.bedetheque.com/auteur-1-BD-X.html'], ['Wikipédia', 'https://fr.wikipedia.org/wiki/X']])
+    expect(importSources({ wikipedia_url: 'https://fr.wikipedia.org/wiki/X', bedetheque_url: '' }))
+      .toEqual([['Wikipédia', 'https://fr.wikipedia.org/wiki/X']])
   })
 })
