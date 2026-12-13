@@ -401,7 +401,9 @@ async function toggleRead() {
               </div>
               <div v-if="metadata?.Publisher" class="tome-credit-col">
                 <span class="tome-credit-label">Éditeur</span>
-                <button class="tome-credit-value" @click="router.push(publisherPath(metadata.Publisher))">{{ metadata.Publisher }}</button>
+                <span class="tome-credit-names">
+                  <button class="tome-credit-value" @click="router.push(publisherPath(metadata.Publisher))">{{ metadata.Publisher }}</button>
+                </span>
               </div>
             </div>
 
@@ -777,6 +779,9 @@ async function toggleRead() {
 }
 .tome-credit-value:hover { text-decoration: underline; }
 .tome-credit-sep { font-size: 0.8125rem; color: var(--muted); }
+/* Même taille de ligne que les noms : sinon la hauteur de ligne du texte de la page décale
+   les valeurs vers le bas d'une colonne à l'autre. */
+.tome-credit-names { font-size: 0.8125rem; line-height: 1.4; }
 
 .tome-ratings { display: flex; flex-wrap: wrap; gap: 12px 28px; margin-top: 6px; }
 .tome-rating-block { display: flex; flex-direction: column; gap: 5px; }

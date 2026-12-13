@@ -92,3 +92,22 @@ def test_page_editeur(page):
         con.execute("delete from publisher_profiles where name_key = 'editions testeuses'")
         con.commit()
         con.close()
+
+
+def test_credits_album_alignes(page):
+    """Fiche album : dessinateur, scénariste et éditeur alignés sur la même ligne."""
+    page.set_viewport_size({"width": 1280, "height": 900})
+    goto(page, "/")
+    tome = [t for t in page.request.get("/api/tomes").json() if t["file_format"] == "cbz"][0]
+    old = page.request.get(f"/api/tomes/{tome['id']}/metadata").json()
+    r = page.request.put(f"/api/tomes/{tome['id']}/metadata", data={"Writer": "Marion Montaigne", "Penciller": "Marion Montaigne", "Publisher": "Charivari"})
+    assert r.ok, r.text()
+    try:
+        goto(page, f"/tomes/{tome['id']}")
+        values = page.locator(".tome-credits .tome-credit-value")
+        values.first.wait_for()
+        tops = [round(values.nth(i).bounding_box()["y"]) for i in range(values.count())]
+        assert len(tops) == 3 and max(tops) - min(tops) <= 1, tops
+        page.locator(".tome-credits").screenshot(path="e2e/artifacts/album-credits.png")
+    finally:
+        page.request.put(f"/api/tomes/{tome['id']}/metadata", data={k: old.get(k) or "" for k in ("Writer", "Penciller", "Publisher")})
