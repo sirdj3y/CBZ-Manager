@@ -2,6 +2,15 @@
 
 ---
 
+## v1.32.1 — 2026-12-13 — Corrections d'affichage
+
+### Corrections
+
+- **Fiche album** : l'éditeur était plus haut que le dessinateur et le scénariste ; les trois sont alignés.
+- **Statistiques** : en revenant sur l'onglet « Bibliothèque » après « Ma lecture », les compteurs restaient à 0.
+
+---
+
 ## v1.32.0 — 2026-12-13 — Menu Scanner
 
 ### Nouveautés
