@@ -229,3 +229,35 @@ def test_exclure_un_dossier_du_scan(page):
     item.locator("button").click()
     item.wait_for(state="detached")
     assert page.get_by_text("Aucun dossier exclu.").count() == 1
+
+
+def test_metadonnees_serie_ne_reecrit_pas_les_auteurs(page):
+    """Modifier un autre champ de la série ne crédite plus chaque album de tous les auteurs
+    de la série (les champs auteur sont préremplis avec les auteurs de tous les albums)."""
+    from collections import defaultdict
+
+    goto(page, "/")
+    by_series = defaultdict(list)
+    for t in page.request.get("/api/tomes").json():
+        if t["file_format"] == "cbz":
+            by_series[t["series_id"]].append(t)
+    sid, tomes = next((k, v) for k, v in by_series.items() if len(v) >= 2)
+    a, b = tomes[0], tomes[1]
+    old = {t["id"]: (t.get("writer") or "") for t in (a, b)}
+    for t, w in ((a, "Auteur Un"), (b, "Auteur Deux")):
+        assert page.request.put(f"/api/tomes/{t['id']}/metadata", data={"Writer": w}).ok
+    try:
+        goto(page, f"/series/{sid}")
+        page.get_by_role("button", name="Éditer").first.click()
+        box = dialog(page).first
+        box.locator("[data-testid=writer-varies]").wait_for()
+        box.locator('input[placeholder="ex: fr"]').fill("fr")
+        box.screenshot(path="e2e/artifacts/serie-auteurs-varient.png")
+        box.get_by_role("button", name="Appliquer").click()
+        assert gone(dialog(page))
+        page.wait_for_timeout(300)
+        for t, w in ((a, "Auteur Un"), (b, "Auteur Deux")):
+            assert page.request.get(f"/api/tomes/{t['id']}/metadata").json()["Writer"] == w
+    finally:
+        for t in (a, b):
+            page.request.put(f"/api/tomes/{t['id']}/metadata", data={"Writer": old[t["id"]] or ""})

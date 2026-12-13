@@ -5,6 +5,8 @@ import { libraryApi } from '../../api/library'
 import { missingAlbumsApi } from '../../api/missingAlbums'
 import { useNotificationStore } from '../../stores/notifications'
 import { useLibraryStore } from '../../stores/library'
+import { useTomesStore } from '../../stores/tomes'
+import { seriesMetadataPatch, variesAcrossTomes } from '../../utils/seriesMetadata'
 import TagInput from '../ui/TagInput.vue'
 import SvgIcon from '../SvgIcon.vue'
 import Hint from '../ui/Hint.vue'
@@ -18,6 +20,13 @@ const emit = defineEmits(['close', 'saved', 'deleted', 'enrich'])
 
 const notif = useNotificationStore()
 const library = useLibraryStore()
+const tomesStore = useTomesStore()
+// Auteurs différents selon les albums : prévenir qu'une modification s'appliquera à tous.
+// (les albums de props.series n'ont pas leurs auteurs : liste globale du store tomes).
+const seriesTomes = computed(() => tomesStore.tomes.filter(t => t.series_id === props.series.id))
+onMounted(() => { if (!tomesStore.loaded && !tomesStore.loading) tomesStore.fetchAllTomes() })
+const writerVaries = computed(() => variesAcrossTomes(seriesTomes.value, 'writer'))
+const pencillerVaries = computed(() => variesAcrossTomes(seriesTomes.value, 'penciller'))
 const form = ref({ Series: '', Publisher: '', Writer: '', Penciller: '', LanguageISO: '' })
 const originalForm = ref(null)
 const bedethequeUrl = ref('')
@@ -237,12 +246,8 @@ async function save() {
     return
   }
   saving.value = true
-  const patch = {}
-  if (form.value.Series.trim())      patch.Series      = form.value.Series.trim()
-  if (form.value.Penciller.trim())   patch.Penciller   = form.value.Penciller.trim()
-  if (form.value.Writer.trim())      patch.Writer      = form.value.Writer.trim()
-  if (form.value.Publisher.trim())   patch.Publisher   = form.value.Publisher.trim()
-  if (form.value.LanguageISO.trim()) patch.LanguageISO = form.value.LanguageISO.trim()
+  // Seuls les champs modifiés sont réécrits dans les albums (voir utils/seriesMetadata.js).
+  const patch = seriesMetadataPatch(form.value, originalForm.value)
   // Classification : champ propre à l'app, jamais écrit dans les CBZ — le backend le sort
   // du body avant la boucle de réécriture ComicInfo.xml, donc l'envoyer seul (sans aucun
   // champ ComicInfo modifié) ne déclenche pas cette réécriture coûteuse.
@@ -257,9 +262,7 @@ async function save() {
   // sur une grosse série). Sauté si aucun de ces champs n'a réellement changé, sinon changer
   // uniquement l'URL ou le statut Bedetheque (champs séparés, sauvegardés juste après) paierait
   // toujours ce coût pour rien.
-  const formChanged = !originalForm.value || Object.keys(form.value).some(
-    key => form.value[key] !== originalForm.value[key]
-  )
+  const formChanged = Object.keys(patch).length > 0
 
   let errors = 0
   if (formChanged || classificationChanged || ageRatingChanged || bedethequeResumeChanged) {
@@ -357,10 +360,12 @@ async function openEnrich() {
                 <div class="meta-field meta-field-grow">
                   <label class="form-label">Scénariste</label>
                   <TagInput v-model="writerTags" :suggestions="authorPool" placeholder="Ajouter un scénariste…" />
+                  <p v-if="writerVaries" class="meta-varies" data-testid="writer-varies">Varie selon les albums : une modification s'appliquera à tous.</p>
                 </div>
                 <div class="meta-field meta-field-grow">
                   <label class="form-label">Dessinateur</label>
                   <TagInput v-model="pencillerTags" :suggestions="authorPool" placeholder="Ajouter un dessinateur…" />
+                  <p v-if="pencillerVaries" class="meta-varies" data-testid="penciller-varies">Varie selon les albums : une modification s'appliquera à tous.</p>
                 </div>
                 <div class="meta-field meta-field-grow">
                   <label class="form-label">Éditeur</label>
@@ -573,6 +578,7 @@ async function openEnrich() {
 /* Libellés et placeholders allégés — même traitement que la popup album, pour ne pas
    alourdir une popup déjà dense en champs. */
 .meta-col .form-label { font-size: 0.72rem; font-weight: 500; color: var(--muted); margin-bottom: 3px; }
+.meta-varies { font-size: 0.72rem; color: var(--muted); margin-top: 3px; }
 .meta-col .form-control::placeholder,
 .meta-col .form-textarea::placeholder { color: var(--placeholder); opacity: 0.75; }
 
